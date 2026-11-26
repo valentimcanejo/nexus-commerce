@@ -1,5 +1,7 @@
 import type { Order } from './order.js';
 
+export const ORDERS_API = Symbol('ORDERS_API');
+
 export interface OrdersApi {
   findById(orderId: string): Promise<Order | undefined>;
 }
