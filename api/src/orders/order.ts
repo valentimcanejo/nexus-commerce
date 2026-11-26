@@ -1,3 +1,7 @@
+import { z } from 'zod';
+
+export const orderIdSchema = z.string().regex(/^ORD-\d+$/, 'Order id must look like ORD-1234');
+
 export type OrderStatus = 'created' | 'paid' | 'shipped' | 'delivered' | 'canceled';
 
 export interface OrderItem {
