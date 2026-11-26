@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InMemoryOrdersApi } from './orders-api.js';
+import { InMemoryOrdersApi, UnavailableOrdersApi } from './orders-api.js';
 import { seedOrders } from './orders.seed.js';
 
 describe('InMemoryOrdersApi', () => {
@@ -20,5 +20,13 @@ describe('InMemoryOrdersApi', () => {
     if (order) order.status = 'canceled';
 
     expect((await api.findById('ORD-1001'))?.status).toBe('shipped');
+  });
+});
+
+describe('UnavailableOrdersApi', () => {
+  it('always rejects', async () => {
+    await expect(new UnavailableOrdersApi().findById()).rejects.toThrow(
+      'Simulated orders API outage',
+    );
   });
 });

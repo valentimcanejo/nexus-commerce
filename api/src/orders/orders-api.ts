@@ -19,3 +19,9 @@ export class InMemoryOrdersApi implements OrdersApi {
     return Promise.resolve(order && structuredClone(order));
   }
 }
+
+export class UnavailableOrdersApi implements OrdersApi {
+  findById(): Promise<Order | undefined> {
+    return Promise.reject(new Error('Simulated orders API outage'));
+  }
+}
