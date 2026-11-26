@@ -1,0 +1,19 @@
+import type { Order } from './order.js';
+
+export interface OrdersApi {
+  findById(orderId: string): Promise<Order | undefined>;
+}
+
+export class InMemoryOrdersApi implements OrdersApi {
+  private readonly ordersById: Map<string, Order>;
+
+  constructor(orders: Order[]) {
+    this.ordersById = new Map(orders.map((order) => [order.id, order]));
+  }
+
+  findById(orderId: string): Promise<Order | undefined> {
+    const order = this.ordersById.get(orderId);
+    // Return a copy so callers can't mutate the backing data, like a real API response.
+    return Promise.resolve(order && structuredClone(order));
+  }
+}
