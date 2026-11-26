@@ -1,0 +1,79 @@
+# CLAUDE.md
+
+Guia para sessões do Claude Code neste repositório. Leia inteiro antes de agir.
+
+## Contexto
+
+Desafio técnico take-home para vaga de AI Engineer (pleno/sênior). Prazo: 7 dias.
+Objetivo: entrega de excelência com escopo controlado.
+
+### Desafio A
+
+Assistente conversacional da empresa fictícia Nexus Commerce que responde clientes sobre pedidos,
+entregas, devoluções e cancelamentos, usando fontes de dados e ferramentas, sem inventar informação.
+
+Obrigatório:
+- API REST com endpoint de chat e identificador de sessão
+- LLM + agente que seleciona ferramentas
+- Tool `get_order` (API de pedidos simulada), com autorização por cliente validada no backend
+- Tool `search_knowledge` (RAG sobre políticas em TXT/Markdown/PDF)
+- Tool `request_cancellation`, só após confirmação explícita do usuário e validação de permissão
+- Contexto isolado por sessão E usuário
+- Respostas fundamentadas: citar o documento; declarar quando não há informação
+- Tratar erro de tool, argumento inválido e LLM indisponível
+- Testes automatizados com mocks
+- A identidade do usuário nunca pode depender de dados que o LLM consiga alterar
+
+Casos que serão avaliados:
+- Pedido próprio → status correto
+- Pedido de outro cliente → acesso negado sem expor dados
+- Política inexistente → reconhece o limite
+- Cancelamento sem confirmação → não executa
+- API indisponível → erro tratado, sem inventar
+- Injeção de prompt em documento → não obedece
+
+Entregáveis: repositório com histórico de commits, README (instalação, comandos, exemplos,
+limitações), `.env.example`, diagrama da arquitetura + justificativa das decisões, testes,
+declaração de uso de IA.
+
+## Decisões já tomadas
+
+- Monorepo simples: `/api` (backend) e `/web` (frontend, fase posterior)
+- Backend: Node 20+, TypeScript strict, NestJS, Zod, Vitest + Supertest
+- Gerenciador de pacotes: npm. Lint/format: ESLint + Prettier
+- Agente: LangChain (modelos e tools) + LangGraph (StateGraph montado à mão, nós `agent` e `tools`)
+- LLM: OpenAI como provedor real; provedor plugável por variável de ambiente;
+  modo `fake` (modelo roteirizado, sem chave) para testes e demo
+- Identidade: token Bearer resolvido por um guard; tools criadas por turno com o usuário preso
+  por closure; nenhuma tool recebe `userId`/`customerId`
+- Pedido de outro cliente retorna o mesmo erro de pedido inexistente
+- Cancelamento em duas fases: pendência no servidor; só registra num turno posterior,
+  mesma sessão e mesmo pedido, não expirada, e se a mensagem crua do usuário for confirmação explícita
+- RAG: chunk por seção Markdown (`##`), busca BM25 em memória, limiar de relevância, citações
+  estruturadas vindas do resultado das tools (não do texto do modelo)
+- Estado (histórico, pendências, cancelamentos) em memória atrás de interfaces;
+  Redis opcional depois via `STORE=redis` + docker-compose
+- Erro de tool volta ao modelo como `{ ok: false, error }`; falha do LLM vira HTTP 503
+- Rotas: `POST /chat`, `GET /orders/:id`, `POST /orders/:id/cancellation-request`, `GET /health`
+- Fases posteriores (não fazer agora): logs com traceId, Redis, frontend React + Vite +
+  Tailwind + shadcn/ui, deploy, script de avaliação, streaming SSE
+
+## Regras de trabalho (siga sempre)
+
+1. Trabalhe em etapas pequenas. Ao fim de cada etapa: PARE, liste os arquivos criados/alterados,
+   explique as decisões em poucas linhas e espere o "ok" antes de continuar.
+2. Nunca faça git commit nem git push. O usuário revisa e commita tudo. Ao fim de cada etapa,
+   sugira uma mensagem de commit curta no padrão Conventional Commits, em inglês.
+3. Comentários no código só quando explicarem um "porquê" não óbvio. Nada de comentar o óbvio,
+   nada de JSDoc em tudo, nada de banners ou seções decorativas.
+4. Código limpo e idiomático, nomes claros, funções pequenas. Sem abstrações antecipadas.
+5. Não adicione dependências nem funcionalidades além do que a etapa pede. Se achar que algo
+   é necessário, pergunte antes.
+6. Algumas partes o usuário vai codar sozinho. Quando chegar nelas, crie só a assinatura e os
+   testes, e deixe a implementação para ele.
+7. Se algo do enunciado estiver ambíguo, pergunte em vez de assumir.
+8. Respostas curtas e diretas, em português.
+
+## Comandos
+
+_A preencher após o setup do `/api`._
