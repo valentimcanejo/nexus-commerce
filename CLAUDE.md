@@ -76,4 +76,12 @@ declaração de uso de IA.
 
 ## Comandos
 
-_A preencher após o setup do `/api`._
+Rodar dentro de `/api`:
+
+- `npm run start:dev` — servidor em modo watch
+- `npm run build` / `npm start` — build e execução do `dist`
+- `npm test` / `npm run test:watch` — Vitest
+- `npm run typecheck` — `tsc --noEmit`
+- `npm run lint` / `npm run format` — ESLint / Prettier
+
+O `/api` é ESM (`"type": "module"`, NestJS 12 é ESM-only): imports relativos usam extensão `.js`.
