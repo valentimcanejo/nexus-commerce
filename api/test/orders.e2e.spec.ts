@@ -29,17 +29,17 @@ describe('GET /orders/:id', () => {
 
   it("returns the customer's own order", async () => {
     const response = await request(await startApp())
-      .get('/orders/ORD-1001')
+      .get('/orders/12345')
       .set('Authorization', ANA);
 
     expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({ id: 'ORD-1001', status: 'shipped' });
+    expect(response.body).toMatchObject({ id: '12345', status: 'delayed' });
   });
 
   it("returns the same 404 for another customer's order and a missing one", async () => {
     const server = await startApp();
-    const otherCustomer = await request(server).get('/orders/ORD-2001').set('Authorization', ANA);
-    const missing = await request(server).get('/orders/ORD-9999').set('Authorization', ANA);
+    const otherCustomer = await request(server).get('/orders/54321').set('Authorization', ANA);
+    const missing = await request(server).get('/orders/99999').set('Authorization', ANA);
 
     expect(otherCustomer.status).toBe(404);
     expect(otherCustomer.body).toEqual(missing.body);
@@ -54,13 +54,13 @@ describe('GET /orders/:id', () => {
   });
 
   it('requires authentication', async () => {
-    const response = await request(await startApp()).get('/orders/ORD-1001');
+    const response = await request(await startApp()).get('/orders/12345');
     expect(response.status).toBe(401);
   });
 
   it('returns 503 when the orders API is down', async () => {
     const response = await request(await startApp({ ordersApiDown: true }))
-      .get('/orders/ORD-1001')
+      .get('/orders/12345')
       .set('Authorization', ANA);
 
     expect(response.status).toBe(503);

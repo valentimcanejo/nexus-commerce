@@ -3,7 +3,7 @@ import { findCustomerByToken } from './customers.js';
 
 describe('findCustomerByToken', () => {
   it('returns the customer bound to a known token', () => {
-    expect(findCustomerByToken('tok_ana')).toEqual({ id: 'cust_001', name: 'Ana Souza' });
+    expect(findCustomerByToken('tok_ana')).toEqual({ id: 'customer-001', name: 'Ana Souza' });
   });
 
   it('returns undefined for an unknown token', () => {

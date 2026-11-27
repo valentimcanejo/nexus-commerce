@@ -13,26 +13,26 @@ describe('OrdersService.findForCustomer', () => {
   const service = new OrdersService(new InMemoryOrdersApi(seedOrders));
 
   it("returns the customer's own order", async () => {
-    const order = await service.findForCustomer('cust_001', 'ORD-1001');
-    expect(order.id).toBe('ORD-1001');
-    expect(order.status).toBe('shipped');
+    const order = await service.findForCustomer('customer-001', '12345');
+    expect(order.id).toBe('12345');
+    expect(order.status).toBe('delayed');
   });
 
   it('throws OrderNotFoundError for a missing order', async () => {
-    await expect(service.findForCustomer('cust_001', 'ORD-9999')).rejects.toBeInstanceOf(
+    await expect(service.findForCustomer('customer-001', '99999')).rejects.toBeInstanceOf(
       OrderNotFoundError,
     );
   });
 
   it("throws the same error for another customer's order", async () => {
-    await expect(service.findForCustomer('cust_001', 'ORD-2001')).rejects.toThrow(
-      new OrderNotFoundError('ORD-2001'),
+    await expect(service.findForCustomer('customer-001', '54321')).rejects.toThrow(
+      new OrderNotFoundError('54321'),
     );
   });
 
   it('throws OrdersUnavailableError when the API fails', async () => {
     const unavailable = new OrdersService(failingApi);
-    await expect(unavailable.findForCustomer('cust_001', 'ORD-1001')).rejects.toBeInstanceOf(
+    await expect(unavailable.findForCustomer('customer-001', '12345')).rejects.toBeInstanceOf(
       OrdersUnavailableError,
     );
   });

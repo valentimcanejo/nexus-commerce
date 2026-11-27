@@ -56,7 +56,7 @@ describe('AuthGuard', () => {
       .get('/probe')
       .set('Authorization', 'Bearer tok_ana');
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ id: 'cust_001', name: 'Ana Souza' });
+    expect(response.body).toEqual({ id: 'customer-001', name: 'Ana Souza' });
   });
 
   it('keeps public routes open', async () => {

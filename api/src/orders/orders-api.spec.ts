@@ -6,20 +6,20 @@ describe('InMemoryOrdersApi', () => {
   const api = new InMemoryOrdersApi(seedOrders);
 
   it('finds an order by id', async () => {
-    const order = await api.findById('ORD-1001');
-    expect(order?.customerId).toBe('cust_001');
-    expect(order?.status).toBe('shipped');
+    const order = await api.findById('12345');
+    expect(order?.customerId).toBe('customer-001');
+    expect(order?.status).toBe('delayed');
   });
 
   it('returns undefined for an unknown id', async () => {
-    expect(await api.findById('ORD-9999')).toBeUndefined();
+    expect(await api.findById('99999')).toBeUndefined();
   });
 
   it('returns a copy that does not affect stored data', async () => {
-    const order = await api.findById('ORD-1001');
+    const order = await api.findById('12345');
     if (order) order.status = 'canceled';
 
-    expect((await api.findById('ORD-1001'))?.status).toBe('shipped');
+    expect((await api.findById('12345'))?.status).toBe('delayed');
   });
 });
 
