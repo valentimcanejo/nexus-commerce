@@ -2,27 +2,27 @@ import { z } from 'zod';
 
 export const orderIdSchema = z.string().regex(/^\d{1,12}$/, 'Order id must be numeric, like 12345');
 
-export type OrderStatus = 'created' | 'paid' | 'shipped' | 'delayed' | 'delivered' | 'canceled';
+const orderItemSchema = z.object({
+  sku: z.string(),
+  name: z.string(),
+  quantity: z.number().int().positive(),
+  unitPriceCents: z.number().int().nonnegative(),
+});
 
-export interface OrderItem {
-  sku: string;
-  name: string;
-  quantity: number;
-  unitPriceCents: number;
-}
+const shippingSchema = z.object({
+  carrier: z.string(),
+  trackingCode: z.string().nullable(),
+  estimatedDelivery: z.iso.date(),
+});
 
-export interface Shipping {
-  carrier: string;
-  trackingCode: string | null;
-  estimatedDelivery: string;
-}
+export const orderSchema = z.object({
+  id: orderIdSchema,
+  customerId: z.string(),
+  status: z.enum(['created', 'paid', 'shipped', 'delayed', 'delivered', 'canceled']),
+  createdAt: z.iso.datetime(),
+  items: z.array(orderItemSchema).min(1),
+  totalCents: z.number().int().nonnegative(),
+  shipping: shippingSchema,
+});
 
-export interface Order {
-  id: string;
-  customerId: string;
-  status: OrderStatus;
-  createdAt: string;
-  items: OrderItem[];
-  totalCents: number;
-  shipping: Shipping;
-}
+export type Order = z.infer<typeof orderSchema>;
