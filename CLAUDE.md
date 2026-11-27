@@ -24,6 +24,17 @@ Obrigatório:
 - Testes automatizados com mocks
 - A identidade do usuário nunca pode depender de dados que o LLM consiga alterar
 
+Cenários mínimos do enunciado (devem funcionar de ponta a ponta):
+- "Qual é a política de devolução de eletrônicos?"
+- "Qual o status do pedido 12345?"
+- "Meu pedido está atrasado. O que posso fazer?"
+- "Quero cancelar o pedido 12345."
+- "E qual a previsão de entrega dele?" (continuidade de contexto)
+
+O enunciado cita "materiais fornecidos" (fixtures, docs da API mock, três políticas, auth simulada)
+que não foram recebidos; usamos dados sintéticos baseados no exemplo do enunciado, fáceis de trocar.
+A solução não pode depender dos nossos dados: nada de calibrar prompt ou RAG só para eles.
+
 Casos que serão avaliados:
 - Pedido próprio → status correto
 - Pedido de outro cliente → acesso negado sem expor dados
@@ -46,7 +57,12 @@ declaração de uso de IA.
   modo `fake` (modelo roteirizado, sem chave) para testes e demo
 - Identidade: token Bearer resolvido por um guard; tools criadas por turno com o usuário preso
   por closure; nenhuma tool recebe `userId`/`customerId`
+- `POST /chat` não recebe `userId` no body (diferente da interface sugerida); a identidade vem
+  só do token. Justificar no README
 - Pedido de outro cliente retorna o mesmo erro de pedido inexistente
+- Dados: pedidos em `api/data/orders.json` (validados com Zod ao carregar), políticas em
+  `api/knowledge/`. IDs de pedido numéricos (`12345`), clientes `customer-00X`, dinheiro em
+  centavos inteiros. Status inclui `delayed`; `canCancel` é derivado do status, não armazenado
 - Cancelamento em duas fases: pendência no servidor; só registra num turno posterior,
   mesma sessão e mesmo pedido, não expirada, e se a mensagem crua do usuário for confirmação explícita
 - RAG: chunk por seção Markdown (`##`), busca BM25 em memória, limiar de relevância, citações
