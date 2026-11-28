@@ -26,3 +26,10 @@ export const orderSchema = z.object({
 });
 
 export type Order = z.infer<typeof orderSchema>;
+
+// Delayed orders are cancellable so customers can give up on a late delivery (see cancelamentos.md).
+const CANCELLABLE_STATUSES = new Set<Order['status']>(['created', 'paid', 'delayed']);
+
+export function canCancel(order: Pick<Order, 'status'>): boolean {
+  return CANCELLABLE_STATUSES.has(order.status);
+}

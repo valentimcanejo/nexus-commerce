@@ -6,6 +6,10 @@ O pedido pode ser cancelado enquanto estiver com status "criado" ou "pago", ou s
 despachado. Pedidos com status "enviado" ou "entregue" não podem ser cancelados; nesses casos,
 o cliente deve seguir a política de devoluções.
 
+Pedidos com status "atrasado", que passaram da data estimada de entrega, também podem ser
+cancelados. Se o produto chegar depois do cancelamento, o cliente deve recusar a entrega ou
+devolvê-lo sem custo pelo processo de devolução.
+
 ## Como solicitar o cancelamento
 
 O cancelamento é solicitado pelo próprio titular do pedido, pelo atendimento. O atendente
