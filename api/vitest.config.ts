@@ -6,5 +6,6 @@ export default defineConfig({
   plugins: [swc.vite({ module: { type: 'es6' } })],
   test: {
     include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'],
+    env: { LLM_PROVIDER: 'fake' },
   },
 });

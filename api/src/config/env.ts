@@ -5,7 +5,7 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     ORDERS_API_DOWN: z.stringbool().default(false),
-    LLM_PROVIDER: z.enum(['fake', 'openai']).default('fake'),
+    LLM_PROVIDER: z.enum(['fake', 'openai']).default('openai'),
     OPENAI_API_KEY: z
       .string()
       .optional()
@@ -18,6 +18,13 @@ export const envSchema = z
         code: 'custom',
         path: ['OPENAI_API_KEY'],
         message: 'OPENAI_API_KEY is required when LLM_PROVIDER=openai',
+      });
+    }
+    if (env.LLM_PROVIDER === 'fake' && env.NODE_ENV !== 'test') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LLM_PROVIDER'],
+        message: 'LLM_PROVIDER=fake is only available when NODE_ENV=test',
       });
     }
   });
