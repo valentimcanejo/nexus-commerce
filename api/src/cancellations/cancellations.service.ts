@@ -3,12 +3,26 @@ import { canCancel } from '../orders/order.js';
 import { OrdersService } from '../orders/orders.service.js';
 import {
   CANCELLATION_STORE,
+  type CancellationRecord,
   type CancellationStore,
   type PendingCancellation,
 } from './cancellation-store.js';
-import { OrderNotCancellableError } from './cancellations.errors.js';
+import {
+  CancellationAlreadyRequestedError,
+  CancellationNotConfirmedError,
+  NoPendingCancellationError,
+  OrderNotCancellableError,
+} from './cancellations.errors.js';
+import { isExplicitConfirmation } from './confirmation.js';
 
 const PENDING_TTL_MS = 5 * 60 * 1000;
+
+// Comes from the authenticated request and the chat turn, never from the LLM.
+export interface CancellationContext {
+  customerId: string;
+  sessionId: string;
+  turnId: string;
+}
 
 @Injectable()
 export class CancellationsService {
@@ -17,23 +31,63 @@ export class CancellationsService {
     @Inject(CANCELLATION_STORE) private readonly store: CancellationStore,
   ) {}
 
-  // First phase only: nothing is cancelled here. The pending request must be confirmed by the
-  // customer in a later turn of the same session before it is registered.
+  // First phase: nothing is cancelled here, only a pending request awaiting confirmation.
   async requestCancellation(
-    customerId: string,
-    sessionId: string,
+    context: CancellationContext,
     orderId: string,
   ): Promise<PendingCancellation> {
-    const order = await this.ordersService.findForCustomer(customerId, orderId);
-    if (!canCancel(order)) throw new OrderNotCancellableError(order.id, order.status);
+    await this.assertCancellable(context.customerId, orderId);
 
     const pending = {
-      customerId,
-      sessionId,
-      orderId: order.id,
+      customerId: context.customerId,
+      sessionId: context.sessionId,
+      turnId: context.turnId,
+      orderId,
       expiresAt: new Date(Date.now() + PENDING_TTL_MS),
     };
     await this.store.savePending(pending);
     return pending;
   }
+
+  // Second phase: registers the cancellation only when a pending request for the same order
+  // exists in this session, was created in an earlier turn, has not expired, and the
+  // customer's raw message is an explicit confirmation.
+  async confirmCancellation(
+    context: CancellationContext,
+    orderId: string,
+    rawMessage: string,
+  ): Promise<CancellationRecord> {
+    const pending = await this.store.findPending(context.customerId, context.sessionId);
+    if (!isConfirmable(pending, context, orderId)) throw new NoPendingCancellationError(orderId);
+    if (!isExplicitConfirmation(rawMessage)) throw new CancellationNotConfirmedError(orderId);
+
+    // Re-checked because the order may have shipped since the pending request was created.
+    await this.assertCancellable(context.customerId, orderId);
+
+    const record = { customerId: context.customerId, orderId, requestedAt: new Date() };
+    await this.store.saveRecord(record);
+    await this.store.deletePending(context.customerId, context.sessionId);
+    return record;
+  }
+
+  private async assertCancellable(customerId: string, orderId: string): Promise<void> {
+    const order = await this.ordersService.findForCustomer(customerId, orderId);
+    if (await this.store.findRecord(order.id)) {
+      throw new CancellationAlreadyRequestedError(order.id);
+    }
+    if (!canCancel(order)) throw new OrderNotCancellableError(order.id, order.status);
+  }
+}
+
+function isConfirmable(
+  pending: PendingCancellation | undefined,
+  context: CancellationContext,
+  orderId: string,
+): pending is PendingCancellation {
+  return (
+    pending !== undefined &&
+    pending.orderId === orderId &&
+    pending.turnId !== context.turnId &&
+    pending.expiresAt.getTime() > Date.now()
+  );
 }
