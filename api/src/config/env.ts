@@ -1,10 +1,26 @@
 import { z } from 'zod';
 
-export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  ORDERS_API_DOWN: z.stringbool().default(false),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    ORDERS_API_DOWN: z.stringbool().default(false),
+    LLM_PROVIDER: z.enum(['fake', 'openai']).default('fake'),
+    OPENAI_API_KEY: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined),
+    OPENAI_MODEL: z.string().min(1).default('gpt-4.1-mini'),
+  })
+  .superRefine((env, ctx) => {
+    if (env.LLM_PROVIDER === 'openai' && !env.OPENAI_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OPENAI_API_KEY'],
+        message: 'OPENAI_API_KEY is required when LLM_PROVIDER=openai',
+      });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

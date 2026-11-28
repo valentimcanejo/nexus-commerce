@@ -7,7 +7,30 @@ describe('validateEnv', () => {
       NODE_ENV: 'development',
       PORT: 3000,
       ORDERS_API_DOWN: false,
+      LLM_PROVIDER: 'fake',
+      OPENAI_MODEL: 'gpt-4.1-mini',
     });
+  });
+
+  it('requires OPENAI_API_KEY when LLM_PROVIDER=openai', () => {
+    expect(() => validateEnv({ LLM_PROVIDER: 'openai' })).toThrow(/OPENAI_API_KEY/);
+  });
+
+  it('treats an empty OPENAI_API_KEY as missing', () => {
+    expect(validateEnv({ OPENAI_API_KEY: '' }).OPENAI_API_KEY).toBeUndefined();
+    expect(() => validateEnv({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: '' })).toThrow(
+      /OPENAI_API_KEY/,
+    );
+  });
+
+  it('accepts the openai provider with a key', () => {
+    const env = validateEnv({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test' });
+    expect(env.LLM_PROVIDER).toBe('openai');
+    expect(env.OPENAI_API_KEY).toBe('sk-test');
+  });
+
+  it('rejects an unknown LLM_PROVIDER', () => {
+    expect(() => validateEnv({ LLM_PROVIDER: 'anthropic' })).toThrow(/LLM_PROVIDER/);
   });
 
   it('parses ORDERS_API_DOWN from string', () => {
