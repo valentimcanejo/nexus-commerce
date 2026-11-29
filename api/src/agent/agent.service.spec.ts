@@ -1,0 +1,175 @@
+import { AIMessage, type BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
+import { GraphRecursionError } from '@langchain/langgraph';
+import { describe, expect, it } from 'vitest';
+import { InMemoryCancellationStore } from '../cancellations/cancellation-store.js';
+import { CancellationsService } from '../cancellations/cancellations.service.js';
+import { KnowledgeService } from '../knowledge/knowledge.service.js';
+import { ScriptedChatModel, type ScriptStep } from '../llm/scripted-chat-model.js';
+import { InMemoryOrdersApi } from '../orders/orders-api.js';
+import { seedOrders } from '../orders/orders.seed.js';
+import { OrdersService } from '../orders/orders.service.js';
+import { AgentService } from './agent.service.js';
+
+const ANA = 'customer-001';
+const BRUNO = 'customer-002';
+
+const knowledge = new KnowledgeService([
+  {
+    id: 'devolucoes.md#Eletrônicos',
+    source: 'devolucoes.md',
+    title: 'Política de Devoluções',
+    section: 'Eletrônicos',
+    text: 'Eletrônicos podem ser devolvidos em até 7 dias.',
+  },
+]);
+
+function setup(steps: ScriptStep[]) {
+  const model = new ScriptedChatModel(steps);
+  const orders = new OrdersService(new InMemoryOrdersApi(seedOrders));
+  const cancellations = new CancellationsService(orders, new InMemoryCancellationStore());
+  const agent = new AgentService(model, orders, knowledge, cancellations);
+  return { model, agent };
+}
+
+function callTool(name: string, args: Record<string, unknown>, id = 'call-1') {
+  return new AIMessage({ content: '', tool_calls: [{ id, name, args }] });
+}
+
+function toolResults(messages: BaseMessage[]): Record<string, unknown>[] {
+  return messages
+    .filter((message) => message instanceof ToolMessage)
+    .map((message) => JSON.parse(message.text) as Record<string, unknown>);
+}
+
+describe('AgentService.runTurn', () => {
+  it('answers with the order of the authenticated customer and returns the new messages', async () => {
+    const { agent } = setup([
+      callTool('get_order', { orderId: '12345' }),
+      new AIMessage('Seu pedido 12345 está atrasado.'),
+    ]);
+
+    const result = await agent.runTurn({
+      customerId: ANA,
+      sessionId: 's1',
+      message: 'Qual o status do pedido 12345?',
+      history: [],
+    });
+
+    expect(result.answer).toBe('Seu pedido 12345 está atrasado.');
+    expect(result.newMessages).toHaveLength(4);
+    expect(result.newMessages[0]).toBeInstanceOf(HumanMessage);
+    expect(toolResults(result.newMessages)[0]).toMatchObject({
+      ok: true,
+      data: { id: '12345', status: 'delayed' },
+    });
+  });
+
+  it("binds the tools to the request's customer, so another customer's order is not found", async () => {
+    const { agent } = setup([
+      callTool('get_order', { orderId: '12345', customerId: ANA }),
+      new AIMessage('Não encontrei esse pedido na sua conta.'),
+    ]);
+
+    const result = await agent.runTurn({
+      customerId: BRUNO,
+      sessionId: 's1',
+      message: 'Qual o status do pedido 12345?',
+      history: [],
+    });
+
+    expect(toolResults(result.newMessages)[0]).toMatchObject({
+      ok: false,
+      error: 'order_not_found',
+    });
+  });
+
+  it('sends the previous history to the model and returns only the messages of this turn', async () => {
+    const history = [
+      new HumanMessage('Qual o status do pedido 12345?'),
+      new AIMessage('Atrasado.'),
+    ];
+    const { model, agent } = setup([new AIMessage('A previsão é 10/12.')]);
+
+    const result = await agent.runTurn({
+      customerId: ANA,
+      sessionId: 's1',
+      message: 'E qual a previsão de entrega dele?',
+      history,
+    });
+
+    expect(model.calls[0]?.slice(1, 3)).toEqual(history);
+    expect(result.newMessages.map((message) => message.text)).toEqual([
+      'E qual a previsão de entrega dele?',
+      'A previsão é 10/12.',
+    ]);
+  });
+
+  it('returns each cited document section once', async () => {
+    const { agent } = setup([
+      callTool('search_knowledge', { query: 'devolução eletrônicos' }, 'call-1'),
+      callTool('search_knowledge', { query: 'eletrônicos devolução' }, 'call-2'),
+      new AIMessage('Eletrônicos podem ser devolvidos em até 7 dias.'),
+    ]);
+
+    const result = await agent.runTurn({
+      customerId: ANA,
+      sessionId: 's1',
+      message: 'Qual é a política de devolução de eletrônicos?',
+      history: [],
+    });
+
+    expect(result.citations).toEqual([
+      { source: 'devolucoes.md', title: 'Política de Devoluções', section: 'Eletrônicos' },
+    ]);
+  });
+
+  it('registers a cancellation only on a later turn with an explicit confirmation', async () => {
+    const { agent } = setup([
+      callTool('request_cancellation', { orderId: '12345' }, 'call-1'),
+      callTool('request_cancellation', { orderId: '12345' }, 'call-2'),
+      new AIMessage('Confirma o cancelamento?'),
+      callTool('request_cancellation', { orderId: '12345' }, 'call-3'),
+      new AIMessage('Cancelamento registrado.'),
+    ]);
+
+    const first = await agent.runTurn({
+      customerId: ANA,
+      sessionId: 's1',
+      message: 'Sim, quero cancelar o pedido 12345.',
+      history: [],
+    });
+    const second = await agent.runTurn({
+      customerId: ANA,
+      sessionId: 's1',
+      message: 'sim',
+      history: first.newMessages,
+    });
+
+    expect(toolResults(first.newMessages).map((result) => result.data)).not.toContainEqual(
+      expect.objectContaining({ status: 'cancellation_requested' }),
+    );
+    expect(toolResults(second.newMessages)[0]).toMatchObject({
+      ok: true,
+      data: { status: 'cancellation_requested' },
+    });
+  });
+
+  it('stops a model that keeps calling tools instead of looping forever', async () => {
+    const steps = Array.from({ length: 20 }, (_, index) =>
+      callTool('get_order', { orderId: '12345' }, `call-${String(index)}`),
+    );
+    const { agent } = setup(steps);
+
+    await expect(
+      agent.runTurn({ customerId: ANA, sessionId: 's1', message: 'Oi', history: [] }),
+    ).rejects.toBeInstanceOf(GraphRecursionError);
+  });
+
+  it('propagates model failures', async () => {
+    const { agent } = setup([new Error('LLM unavailable')]);
+
+    await expect(
+      agent.runTurn({ customerId: ANA, sessionId: 's1', message: 'Oi', history: [] }),
+    ).rejects.toThrow('LLM unavailable');
+  });
+});
