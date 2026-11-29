@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './auth/auth.guard.js';
 import { CancellationsModule } from './cancellations/cancellations.module.js';
+import { ChatModule } from './chat/chat.module.js';
 import { validateEnv } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
@@ -14,6 +15,7 @@ import { OrdersModule } from './orders/orders.module.js';
     OrdersModule,
     KnowledgeModule,
     CancellationsModule,
+    ChatModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
