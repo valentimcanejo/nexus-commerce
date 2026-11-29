@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Chunk } from '../knowledge/chunker.js';
 import { KnowledgeService } from '../knowledge/knowledge.service.js';
+import { LlmUnavailableError } from '../llm/llm.errors.js';
 import { ScriptedChatModel } from '../llm/scripted-chat-model.js';
 import { buildAgentGraph } from './agent.graph.js';
 import { SYSTEM_PROMPT } from './system-prompt.js';
@@ -118,9 +119,13 @@ describe('buildAgentGraph', () => {
     expect(JSON.stringify(result)).not.toContain('database exploded');
   });
 
-  it('propagates model failures so the API can answer 503', async () => {
-    const model = new ScriptedChatModel([new Error('LLM unavailable')]);
+  it('turns model failures into LlmUnavailableError, keeping the original as cause', async () => {
+    const cause = new Error('connection refused');
+    const model = new ScriptedChatModel([cause]);
 
-    await expect(run(model)).rejects.toThrow('LLM unavailable');
+    const error: unknown = await run(model).catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(LlmUnavailableError);
+    expect((error as LlmUnavailableError).cause).toBe(cause);
   });
 });

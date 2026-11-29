@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { InMemoryCancellationStore } from '../cancellations/cancellation-store.js';
 import { CancellationsService } from '../cancellations/cancellations.service.js';
 import { KnowledgeService } from '../knowledge/knowledge.service.js';
+import { LlmUnavailableError } from '../llm/llm.errors.js';
 import { ScriptedChatModel, type ScriptStep } from '../llm/scripted-chat-model.js';
 import { InMemoryOrdersApi } from '../orders/orders-api.js';
 import { seedOrders } from '../orders/orders.seed.js';
@@ -165,11 +166,11 @@ describe('AgentService.runTurn', () => {
     ).rejects.toBeInstanceOf(GraphRecursionError);
   });
 
-  it('propagates model failures', async () => {
+  it('propagates model failures as LlmUnavailableError', async () => {
     const { agent } = setup([new Error('LLM unavailable')]);
 
     await expect(
       agent.runTurn({ customerId: ANA, sessionId: 's1', message: 'Oi', history: [] }),
-    ).rejects.toThrow('LLM unavailable');
+    ).rejects.toBeInstanceOf(LlmUnavailableError);
   });
 });

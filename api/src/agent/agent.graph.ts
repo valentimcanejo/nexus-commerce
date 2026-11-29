@@ -3,6 +3,7 @@ import { AIMessage, SystemMessage, ToolMessage, type ToolCall } from '@langchain
 import { type StructuredToolInterface, ToolInputParsingException } from '@langchain/core/tools';
 import { Annotation, END, MessagesAnnotation, START, StateGraph } from '@langchain/langgraph';
 import type { Citation } from '../knowledge/knowledge.service.js';
+import { LlmUnavailableError } from '../llm/llm.errors.js';
 import { SYSTEM_PROMPT } from './system-prompt.js';
 import { toolFailure } from './tools/tool-result.js';
 import { SEARCH_KNOWLEDGE_TOOL } from './tools/search-knowledge.tool.js';
@@ -26,8 +27,15 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
 
   async function agentNode(state: AgentStateType) {
     // System prompt first and unchanged on every call keeps the request prefix cacheable.
-    const response = await boundModel.invoke([new SystemMessage(SYSTEM_PROMPT), ...state.messages]);
-    return { messages: [response] };
+    try {
+      const response = await boundModel.invoke([
+        new SystemMessage(SYSTEM_PROMPT),
+        ...state.messages,
+      ]);
+      return { messages: [response] };
+    } catch (error) {
+      throw new LlmUnavailableError({ cause: error });
+    }
   }
 
   async function toolsNode(state: AgentStateType) {
