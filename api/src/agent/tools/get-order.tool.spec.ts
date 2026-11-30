@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { InMemoryCancellationStore } from '../../cancellations/cancellation-store.js';
+import { CancellationsService } from '../../cancellations/cancellations.service.js';
 import {
   InMemoryOrdersApi,
   type OrdersApi,
@@ -10,14 +12,21 @@ import { createGetOrderTool } from './get-order.tool.js';
 
 const ANA = 'customer-001';
 
-async function call(
-  customerId: string,
-  args: unknown,
-  api: OrdersApi = new InMemoryOrdersApi(seedOrders),
-) {
-  const tool = createGetOrderTool(new OrdersService(api), customerId);
-  const result: unknown = await tool.invoke(args as { orderId: string });
-  return JSON.parse(result as string) as Record<string, unknown>;
+function setup(api: OrdersApi = new InMemoryOrdersApi(seedOrders)) {
+  const orders = new OrdersService(api);
+  const cancellations = new CancellationsService(orders, new InMemoryCancellationStore());
+
+  async function callAs(customerId: string, args: unknown) {
+    const tool = createGetOrderTool(orders, cancellations, customerId);
+    const result: unknown = await tool.invoke(args as { orderId: string });
+    return JSON.parse(result as string) as Record<string, unknown>;
+  }
+
+  return { cancellations, callAs };
+}
+
+function call(customerId: string, args: unknown, api?: OrdersApi) {
+  return setup(api).callAs(customerId, args);
 }
 
 describe('get_order tool', () => {
@@ -26,9 +35,25 @@ describe('get_order tool', () => {
 
     expect(result).toMatchObject({
       ok: true,
-      data: { id: '12345', status: 'delayed', canCancel: true },
+      data: { id: '12345', status: 'delayed', canCancel: true, cancellationRequestedAt: null },
     });
     expect(result.data).not.toHaveProperty('customerId');
+  });
+
+  it('shows an order whose cancellation was already requested as no longer cancellable', async () => {
+    const { cancellations, callAs } = setup();
+    const turn1 = { customerId: ANA, sessionId: 's1', turnId: 't1' };
+    await cancellations.requestCancellation(turn1, '12345');
+    const record = await cancellations.confirmCancellation(
+      { ...turn1, turnId: 't2' },
+      '12345',
+      'sim',
+    );
+
+    expect(await callAs(ANA, { orderId: '12345' })).toMatchObject({
+      ok: true,
+      data: { canCancel: false, cancellationRequestedAt: record.requestedAt.toISOString() },
+    });
   });
 
   it("returns order_not_found for another customer's order", async () => {

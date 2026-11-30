@@ -65,7 +65,7 @@ export class AgentService {
   private createTools(context: CancellationContext, message: string) {
     const { customerId } = context;
     return [
-      createGetOrderTool(this.ordersService, customerId),
+      createGetOrderTool(this.ordersService, this.cancellationsService, customerId),
       createSearchKnowledgeTool(this.knowledgeService),
       createRequestCancellationTool(this.cancellationsService, context, message),
     ];

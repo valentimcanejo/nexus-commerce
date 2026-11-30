@@ -361,8 +361,10 @@ rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
 - **Cancelamento rígido.** Respostas como "s" ou "pode ser" não confirmam, e o assistente pergunta
   de novo. Pedir com outras palavras ("quero desistir da compra") não abre o cancelamento: o cliente
   precisa dizer "cancelar".
-- **Cancelamento só registrado.** O pedido não muda de status: o registro é a solicitação, como numa
-  integração real que dependesse de outro sistema.
+- **Cancelamento só registrado.** O status do pedido na API de pedidos não muda: o registro é a
+  solicitação, como numa integração real que dependesse de outro sistema. A tool `get_order` mostra
+  a solicitação (`cancellationRequestedAt`, `canCancel: false`), mas `GET /orders/:id` devolve o
+  pedido como a API de pedidos o conhece.
 - **Estado em memória.** Histórico, pendências e cancelamentos somem quando o servidor reinicia e não
   são compartilhados entre instâncias.
 - **Memória curta.** Depois de 10 turnos, a conversa esquece o início.

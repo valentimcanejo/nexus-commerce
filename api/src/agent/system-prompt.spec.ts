@@ -15,7 +15,7 @@ describe('SYSTEM_PROMPT', () => {
     const cancellations = new CancellationsService(orders, new InMemoryCancellationStore());
     const context = { customerId: 'customer-001', sessionId: 's1', turnId: 't1' };
     const names = [
-      createGetOrderTool(orders, context.customerId).name,
+      createGetOrderTool(orders, cancellations, context.customerId).name,
       createSearchKnowledgeTool(new KnowledgeService([])).name,
       createRequestCancellationTool(cancellations, context, '').name,
     ];

@@ -74,6 +74,10 @@ export class CancellationsService {
     return record;
   }
 
+  findRequest(orderId: string): Promise<CancellationRecord | undefined> {
+    return this.store.findRecord(orderId);
+  }
+
   // Called when a chat turn ends. A pending request is answerable only in the turn right after
   // it was created: a "sim" given turns later may be answering a different question.
   async discardUnanswered(context: CancellationContext): Promise<void> {
