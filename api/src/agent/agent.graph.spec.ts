@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Chunk } from '../knowledge/chunker.js';
 import { KnowledgeService } from '../knowledge/knowledge.service.js';
 import { LlmUnavailableError } from '../llm/llm.errors.js';
-import { ScriptedChatModel } from '../llm/scripted-chat-model.js';
+import { providerError, ScriptedChatModel } from '../llm/scripted-chat-model.js';
 import { buildAgentGraph } from './agent.graph.js';
 import { SYSTEM_PROMPT } from './system-prompt.js';
 import { createSearchKnowledgeTool } from './tools/search-knowledge.tool.js';
@@ -119,13 +119,22 @@ describe('buildAgentGraph', () => {
     expect(JSON.stringify(result)).not.toContain('database exploded');
   });
 
-  it('turns model failures into LlmUnavailableError, keeping the original as cause', async () => {
-    const cause = new Error('connection refused');
+  it('turns a provider outage into LlmUnavailableError, keeping the original as cause', async () => {
+    const cause = providerError(503);
     const model = new ScriptedChatModel([cause]);
 
     const error: unknown = await run(model).catch((thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(LlmUnavailableError);
     expect((error as LlmUnavailableError).cause).toBe(cause);
+  });
+
+  it('lets a permanent model failure through, so it is not reported as a temporary outage', async () => {
+    const cause = providerError(401);
+    const model = new ScriptedChatModel([cause]);
+
+    const error: unknown = await run(model).catch((thrown: unknown) => thrown);
+
+    expect(error).toBe(cause);
   });
 });

@@ -6,7 +6,7 @@ import { CancellationsService } from '../cancellations/cancellations.service.js'
 import { InMemoryConversationStore } from '../conversations/conversation-store.js';
 import { KnowledgeService } from '../knowledge/knowledge.service.js';
 import { LlmUnavailableError } from '../llm/llm.errors.js';
-import { ScriptedChatModel, type ScriptStep } from '../llm/scripted-chat-model.js';
+import { providerError, ScriptedChatModel, type ScriptStep } from '../llm/scripted-chat-model.js';
 import { InMemoryOrdersApi } from '../orders/orders-api.js';
 import { seedOrders } from '../orders/orders.seed.js';
 import { OrdersService } from '../orders/orders.service.js';
@@ -70,7 +70,7 @@ describe('ChatService.reply', () => {
   });
 
   it('propagates LLM failures without saving anything to the history', async () => {
-    const { chat, store } = setup([new Error('connection refused')]);
+    const { chat, store } = setup([providerError(503, 'connection refused')]);
 
     await expect(
       chat.reply({ customerId: ANA, sessionId: 's1', message: 'Oi' }),

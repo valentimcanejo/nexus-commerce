@@ -8,7 +8,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { LLM_UNAVAILABLE_MESSAGE } from '../src/chat/chat.controller.js';
 import { CHAT_MODEL } from '../src/llm/chat-model.js';
-import { ScriptedChatModel, type ScriptStep } from '../src/llm/scripted-chat-model.js';
+import {
+  providerError,
+  ScriptedChatModel,
+  type ScriptStep,
+} from '../src/llm/scripted-chat-model.js';
 
 const ANA = 'Bearer tok_ana';
 const BRUNO = 'Bearer tok_bruno';
@@ -138,12 +142,21 @@ describe('POST /chat', () => {
   });
 
   it('answers 503 with a fixed message when the LLM is unavailable', async () => {
-    const { server } = await startApp([new Error('connection refused')]);
+    const { server } = await startApp([providerError(503, 'connection refused')]);
 
     const response = await chat(server, { sessionId: 's1', message: 'Oi' });
 
     expect(response.status).toBe(503);
     expect(response.body).toMatchObject({ message: LLM_UNAVAILABLE_MESSAGE });
     expect(JSON.stringify(response.body)).not.toContain('connection refused');
+  });
+
+  it('answers 500 without details when the LLM fails permanently, e.g. an invalid API key', async () => {
+    const { server } = await startApp([providerError(401, 'Incorrect API key provided')]);
+
+    const response = await chat(server, { sessionId: 's1', message: 'Oi' });
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain('API key');
   });
 });

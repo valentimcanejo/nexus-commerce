@@ -37,3 +37,9 @@ export class ScriptedChatModel extends BaseChatModel {
     return Promise.resolve({ generations: [{ text: step.text, message: step }] });
   }
 }
+
+// Shaped like a provider SDK error, so scripts can simulate an outage (5xx) or a permanent
+// failure (401, 400) and exercise the same classification as the real model.
+export function providerError(status: number, message = `Provider error ${String(status)}`): Error {
+  return Object.assign(new Error(message), { status });
+}

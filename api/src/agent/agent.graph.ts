@@ -3,7 +3,7 @@ import { AIMessage, SystemMessage, ToolMessage, type ToolCall } from '@langchain
 import { type StructuredToolInterface, ToolInputParsingException } from '@langchain/core/tools';
 import { Annotation, END, MessagesAnnotation, START, StateGraph } from '@langchain/langgraph';
 import type { Citation } from '../knowledge/knowledge.service.js';
-import { LlmUnavailableError } from '../llm/llm.errors.js';
+import { isTransientLlmError, LlmUnavailableError } from '../llm/llm.errors.js';
 import { SYSTEM_PROMPT } from './system-prompt.js';
 import { toolFailure } from './tools/tool-result.js';
 import { SEARCH_KNOWLEDGE_TOOL } from './tools/search-knowledge.tool.js';
@@ -34,7 +34,8 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
       ]);
       return { messages: [response] };
     } catch (error) {
-      throw new LlmUnavailableError({ cause: error });
+      if (isTransientLlmError(error)) throw new LlmUnavailableError({ cause: error });
+      throw error;
     }
   }
 

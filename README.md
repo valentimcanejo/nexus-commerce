@@ -130,9 +130,11 @@ trocar por um armazenamento externo sem mexer nos serviços.
 - **Erro de tool volta ao modelo como dado.** Tool desconhecida, argumento inválido ou serviço fora
   viram `{ ok: false, error }`. O modelo explica o problema ao cliente em vez de o turno quebrar, e o
   prompt proíbe chutar o dado que faltou.
-- **LLM indisponível = `503` com mensagem fixa.** Só falhas do modelo viram esse erro tipado. Um bug
-  no código continua sendo `500`, para não ser mascarado como instabilidade do provedor. Nada é salvo
-  no histórico.
+- **LLM indisponível = `503` com mensagem fixa.** Só falhas transitórias do provedor viram esse erro:
+  timeout, rede, `429` e `5xx`. "Tente novamente em instantes" só é verdade nesses casos. Chave
+  inválida, contexto estourado ou bug no código falham igual a cada tentativa, então viram `500`
+  (sem detalhes na resposta, com o erro no log do servidor) em vez de parecer instabilidade. Nada é
+  salvo no histórico.
 - **Limite de passos.** O grafo tem no máximo 10 passos (quatro rodadas de tools e a resposta). Se
   estourar, o cliente recebe uma resposta fixa pedindo para reformular, em vez de um erro.
 - **System prompt em inglês, respostas em português.** Os modelos seguem instruções em inglês com
