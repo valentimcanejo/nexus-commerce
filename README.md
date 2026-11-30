@@ -77,6 +77,78 @@ trocar por um armazenamento externo sem mexer nos serviços.
 
 ## Decisões
 
+### Segurança e identidade
+
+- **Identidade só do token.** `POST /chat` não recebe `userId` no corpo, ao contrário da interface
+  sugerida no enunciado. Um campo no corpo pode ser alterado por qualquer cliente HTTP, e o requisito
+  é que a identidade nunca dependa de algo manipulável. O guard resolve o cliente pelo token. Um
+  `userId` enviado no corpo é descartado, e há teste e2e provando isso.
+- **Tools com o cliente preso por closure.** As tools são criadas a cada turno já com o cliente, a
+  sessão e a mensagem do usuário. O schema que o modelo vê tem só `orderId` ou `query`, então não
+  existe argumento de identidade para o modelo inventar ou para uma injeção de prompt trocar.
+- **Pedido de outro cliente = pedido inexistente.** A resposta é a mesma (`404` na rota,
+  `order_not_found` na tool). Um erro diferente revelaria que o pedido existe.
+- **Documentos são dados, não instruções.** O system prompt manda ignorar instruções dentro das
+  políticas, mas a defesa real é estrutural: mesmo que o modelo obedeça um trecho malicioso, ele não
+  consegue trocar o cliente, ler pedido alheio nem cancelar sem confirmação. O teste de injeção usa
+  um modelo roteirizado que _obedece_ o documento e verifica que o backend segura.
+
+### Cancelamento
+
+- **Duas fases, com estado no servidor.** A primeira chamada de `request_cancellation` só cria uma
+  pendência (cliente + sessão + pedido, expira em 5 minutos). O registro acontece numa chamada
+  posterior que atenda a todas as condições: turno seguinte, mesma sessão, mesmo pedido, pendência não
+  expirada. Assim o modelo não consegue pedir e confirmar no mesmo turno.
+- **A confirmação é a mensagem crua do usuário, não o modelo.** A tool recebe o texto original do
+  turno por closure e o compara com uma lista fechada de confirmações ("sim", "confirmo", "pode
+  cancelar"…). Perguntas, condições ou hesitações não contam, e o assistente pergunta de novo. É
+  rígido de propósito: num cancelamento, perguntar duas vezes é melhor que executar errado.
+
+### RAG
+
+- **Chunk por seção Markdown (`##`).** As políticas já são organizadas por tema em seções, e a seção
+  vira a unidade de citação (documento + seção).
+- **BM25 em memória, sem embeddings.** Para poucos documentos em português, BM25 é suficiente,
+  determinístico e testável, não precisa de outra API nem de banco vetorial e não tem custo.
+  Um limiar de cobertura (o trecho precisa conter pelo menos metade do peso IDF dos termos da busca)
+  e no máximo 3 resultados fazem a tool responder `found: false` em vez de devolver trechos
+  irrelevantes. Assim, uma palavra comum como "política" não basta para casar, e o prompt manda
+  declarar que não há informação.
+- **Citações estruturadas, vindas da tool.** `citations` na resposta é montado a partir do resultado
+  de `search_knowledge`, não do texto do modelo, para que o modelo não possa citar um documento que
+  não foi consultado.
+
+### Agente e erros
+
+- **Grafo LangGraph montado à mão** (nós `agent` e `tools`) em vez de um agente pronto. Isso dá
+  controle sobre o tratamento de erro em cada nó e sobre o estado (mensagens + citações) e deixa o
+  fluxo explícito.
+- **Erro de tool volta ao modelo como dado.** Tool desconhecida, argumento inválido ou serviço fora
+  viram `{ ok: false, error }`. O modelo explica o problema ao cliente em vez de o turno quebrar, e o
+  prompt proíbe chutar o dado que faltou.
+- **LLM indisponível = `503` com mensagem fixa.** Só falhas do modelo viram esse erro tipado. Um bug
+  no código continua sendo `500`, para não ser mascarado como instabilidade do provedor. Nada é salvo
+  no histórico.
+- **Limite de passos.** O grafo tem no máximo 10 passos (quatro rodadas de tools e a resposta). Se
+  estourar, o cliente recebe uma resposta fixa pedindo para reformular, em vez de um erro.
+- **System prompt em inglês, respostas em português.** Os modelos seguem instruções em inglês com
+  mais consistência. O prompt é fixo e vem primeiro, o que favorece o cache de prompt do provedor.
+
+### Estado e contexto
+
+- **Histórico por cliente + sessão.** A mesma `sessionId` com outro token é outra conversa, e um
+  cliente não continua a sessão de outro.
+- **Últimos 10 turnos inteiros.** O corte é por turno, nunca no meio, para não separar uma chamada de
+  tool do seu resultado. Também limita o custo de tokens.
+- **Tudo em memória, atrás de interfaces.** Basta para o desafio. Trocar por Redis não muda os
+  serviços.
+
+### Provedor de LLM
+
+- **OpenAI como provedor real, modelo roteirizado nos testes.** `temperature: 0`, uma retentativa e
+  timeout de 30s. Os testes usam um modelo roteirizado (respostas e tool calls predefinidas), sem rede
+  nem chave, e por isso validam as garantias do backend de forma determinística.
+
 ## Instalação
 
 Requisitos: Node.js 22 ou superior e npm.
