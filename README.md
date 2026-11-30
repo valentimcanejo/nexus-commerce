@@ -19,6 +19,62 @@ trocar pelos materiais oficiais.
 
 ## Arquitetura
 
+```mermaid
+flowchart TD
+    client([Cliente HTTP]) -->|"Bearer token + {sessionId, message}"| guard[AuthGuard]
+    guard -->|customerId| chatController[ChatController<br/>POST /chat]
+    chatController --> chatService[ChatService]
+    chatService <-->|"histórico por cliente + sessão"| conversationStore[(ConversationStore)]
+    chatService --> agentService[AgentService]
+    agentService -->|"cria as tools do turno<br/>com customerId preso"| graph
+
+    subgraph graph [Grafo LangGraph]
+        agentNode[nó agent<br/>LLM] -->|tool calls| toolsNode[nó tools]
+        toolsNode -->|"resultados { ok, ... }"| agentNode
+    end
+
+    agentNode <--> llm[[OpenAI ou modelo roteirizado]]
+    toolsNode -->|get_order| ordersService[OrdersService]
+    toolsNode -->|search_knowledge| knowledgeService[KnowledgeService<br/>BM25]
+    toolsNode -->|request_cancellation| cancellationsService[CancellationsService]
+    ordersService --> ordersApi[(API de pedidos simulada<br/>data/orders.json)]
+    knowledgeService --> policies[(knowledge/*.md)]
+    cancellationsService --> cancellationStore[(pendências e cancelamentos)]
+```
+
+Fluxo de um turno:
+
+1. O `AuthGuard` troca o token Bearer pelo cliente. É a única fonte de identidade da requisição.
+2. O `ChatService` carrega o histórico da conversa, chave cliente + sessão, e chama o
+   `AgentService`.
+3. O `AgentService` cria as tools daquele turno com o cliente, a sessão e a mensagem crua do usuário
+   presos por closure. O modelo só preenche `orderId` ou `query`.
+4. O grafo alterna entre o nó `agent` (chama o LLM) e o nó `tools` (executa as tools pedidas) até o
+   modelo responder sem pedir tools. Erros de tool voltam ao modelo como dado (`{ ok: false, error }`);
+   falha do LLM interrompe o turno e vira `503`.
+5. As citações vêm do resultado de `search_knowledge`, acumuladas no estado do grafo, e não do texto
+   gerado. O turno é salvo no histórico só se terminar.
+
+As mesmas regras de pedidos e cancelamento são expostas em rotas REST (`GET /orders/:id`,
+`POST /orders/:id/cancellation-request`), usando os mesmos serviços que as tools.
+
+Estrutura de `api/src`:
+
+| Pasta            | Responsabilidade                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| `auth/`          | Guard Bearer, tokens dos clientes simulados, decorators `@Public()` e `@CurrentCustomer()` |
+| `chat/`          | `POST /chat`: validação do corpo, histórico, tratamento de erros                           |
+| `agent/`         | Grafo, system prompt e as três tools                                                       |
+| `llm/`           | Criação do modelo (OpenAI ou roteirizado) e erro de indisponibilidade                      |
+| `orders/`        | API de pedidos simulada, autorização por cliente, rota REST                                |
+| `knowledge/`     | Carga das políticas, chunking por seção, busca BM25                                        |
+| `cancellations/` | Pendência, confirmação explícita e registro do cancelamento                                |
+| `conversations/` | Histórico por cliente + sessão                                                             |
+| `config/`        | Variáveis de ambiente validadas com Zod                                                    |
+
+O estado (histórico, pendências, cancelamentos) fica em memória, atrás de interfaces que permitem
+trocar por um armazenamento externo sem mexer nos serviços.
+
 ## Decisões
 
 ## Instalação
