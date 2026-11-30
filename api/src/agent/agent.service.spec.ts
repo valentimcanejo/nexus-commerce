@@ -9,7 +9,7 @@ import { providerError, ScriptedChatModel, type ScriptStep } from '../llm/script
 import { InMemoryOrdersApi } from '../orders/orders-api.js';
 import { seedOrders } from '../orders/orders.seed.js';
 import { OrdersService } from '../orders/orders.service.js';
-import { AgentService } from './agent.service.js';
+import { AgentService, IncompleteTurnError } from './agent.service.js';
 
 const ANA = 'customer-001';
 const BRUNO = 'customer-002';
@@ -182,16 +182,28 @@ describe('AgentService.runTurn', () => {
     );
     const { agent } = setup(steps);
 
-    await expect(
-      agent.runTurn({ customerId: ANA, sessionId: 's1', message: 'Oi', history: [] }),
-    ).rejects.toBeInstanceOf(GraphRecursionError);
+    const error: unknown = await agent
+      .runTurn({ customerId: ANA, sessionId: 's1', message: 'Oi', history: [] })
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(IncompleteTurnError);
+    expect((error as IncompleteTurnError).cause).toBeInstanceOf(GraphRecursionError);
+    const last = (error as IncompleteTurnError).completedMessages.at(-1);
+    expect(last).toBeInstanceOf(ToolMessage);
   });
 
-  it('propagates model failures as LlmUnavailableError', async () => {
-    const { agent } = setup([providerError(503)]);
+  it('reports a model failure with what the turn completed before it', async () => {
+    const { agent } = setup([callTool('get_order', { orderId: '12345' }), providerError(503)]);
 
-    await expect(
-      agent.runTurn({ customerId: ANA, sessionId: 's1', message: 'Oi', history: [] }),
-    ).rejects.toBeInstanceOf(LlmUnavailableError);
+    const error: unknown = await agent
+      .runTurn({ customerId: ANA, sessionId: 's1', message: 'Status do 12345?', history: [] })
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(IncompleteTurnError);
+    expect((error as IncompleteTurnError).cause).toBeInstanceOf(LlmUnavailableError);
+    expect(toolResults((error as IncompleteTurnError).completedMessages)[0]).toMatchObject({
+      ok: true,
+      data: { id: '12345' },
+    });
   });
 });

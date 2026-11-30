@@ -1,4 +1,4 @@
-import { AIMessage } from '@langchain/core/messages';
+import { AIMessage, ToolMessage } from '@langchain/core/messages';
 import { describe, expect, it } from 'vitest';
 import { AgentService } from '../agent/agent.service.js';
 import { InMemoryCancellationStore } from '../cancellations/cancellation-store.js';
@@ -23,10 +23,10 @@ function setup(steps: ScriptStep[]) {
   return { model, store, chat: new ChatService(agent, store) };
 }
 
-function callTool(id: string) {
+function callTool(id: string, name = 'get_order') {
   return new AIMessage({
     content: '',
-    tool_calls: [{ id, name: 'get_order', args: { orderId: '12345' } }],
+    tool_calls: [{ id, name, args: { orderId: '12345' } }],
   });
 }
 
@@ -63,10 +63,15 @@ describe('ChatService.reply', () => {
     const reply = await chat.reply({ customerId: ANA, sessionId: 's1', message: 'Oi' });
 
     expect(reply).toEqual({ answer: STEP_LIMIT_ANSWER, citations: [] });
-    expect((await store.loadHistory(ANA, 's1')).map((message) => message.text)).toEqual([
-      'Oi',
-      STEP_LIMIT_ANSWER,
-    ]);
+    const history = await store.loadHistory(ANA, 's1');
+    expect(history[0]?.text).toBe('Oi');
+    expect(history.at(-1)?.text).toBe(STEP_LIMIT_ANSWER);
+    // Every saved tool call has its result, so the provider accepts the history next turn.
+    const calls = history.flatMap((message) =>
+      message instanceof AIMessage ? (message.tool_calls ?? []) : [],
+    );
+    const results = history.filter((message) => message instanceof ToolMessage);
+    expect(results.map((result) => result.tool_call_id)).toEqual(calls.map((call) => call.id));
   });
 
   it('propagates LLM failures without saving anything to the history', async () => {
@@ -76,5 +81,23 @@ describe('ChatService.reply', () => {
       chat.reply({ customerId: ANA, sessionId: 's1', message: 'Oi' }),
     ).rejects.toBeInstanceOf(LlmUnavailableError);
     expect(await store.loadHistory(ANA, 's1')).toEqual([]);
+  });
+
+  it('keeps a cancellation registered right before the LLM failed in the history', async () => {
+    const { chat, store } = setup([
+      callTool('call-1', 'request_cancellation'),
+      new AIMessage('Confirma o cancelamento?'),
+      callTool('call-2', 'request_cancellation'),
+      providerError(503),
+    ]);
+    await chat.reply({ customerId: ANA, sessionId: 's1', message: 'Quero cancelar o 12345' });
+
+    await expect(
+      chat.reply({ customerId: ANA, sessionId: 's1', message: 'sim' }),
+    ).rejects.toBeInstanceOf(LlmUnavailableError);
+
+    const lastSaved = (await store.loadHistory(ANA, 's1')).at(-1);
+    expect(lastSaved).toBeInstanceOf(ToolMessage);
+    expect(lastSaved?.text).toContain('cancellation_requested');
   });
 });

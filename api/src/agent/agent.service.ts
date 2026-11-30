@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { type BaseMessage, HumanMessage } from '@langchain/core/messages';
+import { AIMessage, type BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type CancellationContext,
@@ -30,6 +30,18 @@ export interface AgentTurnResult {
   newMessages: BaseMessage[];
 }
 
+// Carries what the turn completed before failing: tools may already have changed something
+// (a registered cancellation), and the next turn needs to know about it.
+export class IncompleteTurnError extends Error {
+  constructor(
+    readonly completedMessages: BaseMessage[],
+    options: ErrorOptions,
+  ) {
+    super('The agent turn did not finish', options);
+    this.name = 'IncompleteTurnError';
+  }
+}
+
 @Injectable()
 export class AgentService {
   constructor(
@@ -46,16 +58,25 @@ export class AgentService {
       turnId: randomUUID(),
     };
     const graph = buildAgentGraph(this.model, this.createTools(context, input.message));
+    let messages = [...input.history, new HumanMessage(input.message)];
+    let citations: Citation[] = [];
     try {
-      const state = await graph.invoke(
-        { messages: [...input.history, new HumanMessage(input.message)] },
-        { recursionLimit: MAX_GRAPH_STEPS },
+      // Streamed step by step so the state reached before a failure is not lost.
+      const steps = await graph.stream(
+        { messages },
+        { recursionLimit: MAX_GRAPH_STEPS, streamMode: 'values' },
       );
+      for await (const state of steps) {
+        ({ messages, citations } = state);
+      }
       return {
-        answer: state.messages.at(-1)?.text ?? '',
-        citations: uniqueCitations(state.citations),
-        newMessages: state.messages.slice(input.history.length),
+        answer: messages.at(-1)?.text ?? '',
+        citations: uniqueCitations(citations),
+        newMessages: messages.slice(input.history.length),
       };
+    } catch (error) {
+      const completed = withoutUnansweredToolCalls(messages.slice(input.history.length));
+      throw new IncompleteTurnError(completed, { cause: error });
     } finally {
       await this.cancellationsService.discardUnanswered(context);
     }
@@ -82,4 +103,12 @@ function uniqueCitations(citations: Citation[]): Citation[] {
     seen.add(key);
     return true;
   });
+}
+
+// A model message asking for tools must be followed by their results, or the provider rejects
+// the history on the next turn.
+function withoutUnansweredToolCalls(messages: BaseMessage[]): BaseMessage[] {
+  const last = messages.at(-1);
+  const unanswered = last instanceof AIMessage && (last.tool_calls?.length ?? 0) > 0;
+  return unanswered ? messages.slice(0, -1) : messages;
 }

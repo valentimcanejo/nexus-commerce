@@ -1,7 +1,7 @@
-import { AIMessage, HumanMessage } from '@langchain/core/messages';
+import { AIMessage, ToolMessage } from '@langchain/core/messages';
 import { GraphRecursionError } from '@langchain/langgraph';
 import { Inject, Injectable } from '@nestjs/common';
-import { AgentService } from '../agent/agent.service.js';
+import { AgentService, IncompleteTurnError } from '../agent/agent.service.js';
 import { CONVERSATION_STORE, type ConversationStore } from '../conversations/conversation-store.js';
 import type { Citation } from '../knowledge/knowledge.service.js';
 
@@ -33,15 +33,28 @@ export class ChatService {
       await this.conversationStore.appendTurn(customerId, sessionId, turn.newMessages);
       return { answer: turn.answer, citations: turn.citations };
     } catch (error) {
-      if (!(error instanceof GraphRecursionError)) {
-        throw error;
-      }
-      // Saved as a plain exchange so the next turn still knows what was asked.
+      if (!(error instanceof IncompleteTurnError)) throw error;
+      return this.recover(customerId, sessionId, error);
+    }
+  }
+
+  private async recover(
+    customerId: string,
+    sessionId: string,
+    error: IncompleteTurnError,
+  ): Promise<ChatReply> {
+    const { completedMessages } = error;
+    if (error.cause instanceof GraphRecursionError) {
       await this.conversationStore.appendTurn(customerId, sessionId, [
-        new HumanMessage(message),
+        ...completedMessages,
         new AIMessage(STEP_LIMIT_ANSWER),
       ]);
       return { answer: STEP_LIMIT_ANSWER, citations: [] };
     }
+    // Without tool results there is nothing worth keeping; with them, a tool may have acted.
+    if (completedMessages.some((completed) => completed instanceof ToolMessage)) {
+      await this.conversationStore.appendTurn(customerId, sessionId, completedMessages);
+    }
+    throw error.cause;
   }
 }

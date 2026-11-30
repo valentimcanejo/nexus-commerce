@@ -53,7 +53,8 @@ Fluxo de um turno:
    modelo responder sem pedir tools. Erros de tool voltam ao modelo como dado (`{ ok: false, error }`);
    falha do LLM interrompe o turno e vira `503`.
 5. As citações vêm do resultado de `search_knowledge`, acumuladas no estado do grafo, e não do texto
-   gerado. O turno é salvo no histórico só se terminar.
+   gerado. O turno é salvo no histórico; se falhar no meio, ficam salvos só os resultados de tools
+   já executadas.
 
 As mesmas regras de pedidos e cancelamento são expostas em rotas REST (`GET /orders/:id`,
 `POST /orders/:id/cancellation-request`), usando os mesmos serviços que as tools.
@@ -133,8 +134,11 @@ trocar por um armazenamento externo sem mexer nos serviços.
 - **LLM indisponível = `503` com mensagem fixa.** Só falhas transitórias do provedor viram esse erro:
   timeout, rede, `429` e `5xx`. "Tente novamente em instantes" só é verdade nesses casos. Chave
   inválida, contexto estourado ou bug no código falham igual a cada tentativa, então viram `500`
-  (sem detalhes na resposta, com o erro no log do servidor) em vez de parecer instabilidade. Nada é
-  salvo no histórico.
+  (sem detalhes na resposta, com o erro no log do servidor) em vez de parecer instabilidade.
+- **Turno interrompido não apaga o que as tools fizeram.** Se o LLM cai depois que uma tool já agiu
+  (um cancelamento registrado, por exemplo), o cliente recebe o erro, mas os resultados das tools
+  ficam no histórico. No turno seguinte, o assistente sabe o que aconteceu. Uma chamada de tool sem
+  resultado é descartada, porque o provedor rejeitaria esse histórico.
 - **Limite de passos.** O grafo tem no máximo 10 passos (quatro rodadas de tools e a resposta). Se
   estourar, o cliente recebe uma resposta fixa pedindo para reformular, em vez de um erro.
 - **System prompt em inglês, respostas em português.** Os modelos seguem instruções em inglês com
