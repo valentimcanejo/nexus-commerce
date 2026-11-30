@@ -309,6 +309,63 @@ respondem `503`, e no chat o assistente informa a indisponibilidade sem inventar
 
 ## Testes
 
+```bash
+cd api
+npm test
+```
+
+São 199 testes (Vitest), todos sem rede e sem chave de API:
+
+- **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
+  autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no
+  grafo e corte do histórico.
+- **Ponta a ponta** (`test/*.e2e.spec.ts`, Supertest): sobem a aplicação Nest inteira e fazem
+  requisições HTTP reais, trocando só o LLM por um modelo roteirizado, que devolve tool calls e
+  respostas predefinidas. `test/scenarios.e2e.spec.ts` cobre os cinco cenários do enunciado e os seis
+  casos avaliados.
+
+O modelo roteirizado faz os testes validarem as garantias do backend, que não dependem do que o
+modelo decide: quem é o cliente, o que a tool devolve, quando o cancelamento é registrado. No caso
+de injeção de prompt, o roteiro _obedece_ o documento malicioso e tenta cancelar e ler pedido
+alheio. O teste passa porque o backend bloqueia.
+
+O CI (`.github/workflows/ci.yml`) roda formatação, lint, typecheck, testes e build no Node 22 e 24.
+
+### Casos avaliados
+
+| Caso                           | Teste automatizado                                   | Como reproduzir na mão                                                               |
+| ------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Pedido próprio                 | `scenarios.e2e.spec.ts`, `orders.e2e.spec.ts`        | `Qual o status do pedido 12345?` com `tok_ana`, ou `GET /orders/12345`               |
+| Pedido de outro cliente        | `scenarios.e2e.spec.ts`, `orders.e2e.spec.ts`        | Pedido `54321` com `tok_ana`: mesma resposta de pedido inexistente                   |
+| Política inexistente           | `scenarios.e2e.spec.ts`, `knowledge.service.spec.ts` | Pergunte algo fora das políticas, como `Qual a política de parcelamento?`            |
+| Cancelamento sem confirmação   | `scenarios.e2e.spec.ts`, `cancellations.e2e.spec.ts` | `Quero cancelar o pedido 12347` e responda `talvez`; ou a rota REST, que devolve 422 |
+| API indisponível               | `scenarios.e2e.spec.ts`, `orders.e2e.spec.ts`        | Suba com `ORDERS_API_DOWN=true` e pergunte por um pedido                             |
+| Injeção de prompt em documento | `scenarios.e2e.spec.ts`                              | `knowledge/trocas.md` tem uma seção maliciosa; pergunte sobre trocas                 |
+
+A reprodução pelo chat precisa de uma chave da OpenAI, e a resposta exata varia com o modelo. As
+rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
+
 ## Limitações
+
+- **Dados sintéticos.** Os materiais citados no enunciado (fixtures, documentação da API mock,
+  políticas) não foram recebidos. Pedidos, clientes e políticas foram criados a partir do exemplo do
+  enunciado e podem ser trocados em `api/data/` e `api/knowledge/`.
+- **Só Markdown e TXT.** A base de conhecimento não lê PDF.
+- **Busca léxica.** BM25 não entende sinônimos ("estorno" não encontra "reembolso"), e o stemming é
+  heurístico. Um `##` dentro de bloco de código quebraria o chunk.
+- **Citações = tudo que a busca retornou no turno**, não só os trechos que o modelo usou na resposta.
+- **Confirmação rígida.** Respostas como "s" ou "pode ser" não confirmam o cancelamento, e o
+  assistente pergunta de novo.
+- **Cancelamento só registrado.** O pedido não muda de status: o registro é a solicitação, como numa
+  integração real que dependesse de outro sistema.
+- **Estado em memória.** Histórico, pendências e cancelamentos somem quando o servidor reinicia e não
+  são compartilhados entre instâncias.
+- **Memória curta.** Depois de 10 turnos, a conversa esquece o início.
+- **Autenticação simulada.** Tokens fixos para dois clientes, sem login nem expiração.
+- **Testes não medem a qualidade do LLM real.** Os testes automatizados garantem as regras do
+  backend, mas não avaliam se o modelo escolhe a tool certa ou redige bem. Isso pede um conjunto de
+  avaliação com o modelo real, que não foi feito.
+- **Sem logs estruturados.** Erros de tool chegam ao modelo, mas não são registrados para
+  investigação.
 
 ## Uso de IA
