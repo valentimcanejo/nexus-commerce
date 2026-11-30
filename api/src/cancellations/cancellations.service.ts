@@ -59,7 +59,11 @@ export class CancellationsService {
   ): Promise<CancellationRecord> {
     const pending = await this.store.findPending(context.customerId, context.sessionId);
     if (!isConfirmable(pending, context, orderId)) throw new NoPendingCancellationError(orderId);
-    if (!isExplicitConfirmation(rawMessage)) throw new CancellationNotConfirmedError(orderId);
+    if (!isExplicitConfirmation(rawMessage)) {
+      // The assistant asks again in this turn, so the request carries over to the next one.
+      await this.store.savePending({ ...pending, turnId: context.turnId });
+      throw new CancellationNotConfirmedError(orderId);
+    }
 
     // Re-checked because the order may have shipped since the pending request was created.
     await this.assertCancellable(context.customerId, orderId);
@@ -68,6 +72,15 @@ export class CancellationsService {
     await this.store.saveRecord(record);
     await this.store.deletePending(context.customerId, context.sessionId);
     return record;
+  }
+
+  // Called when a chat turn ends. A pending request is answerable only in the turn right after
+  // it was created: a "sim" given turns later may be answering a different question.
+  async discardUnanswered(context: CancellationContext): Promise<void> {
+    const pending = await this.store.findPending(context.customerId, context.sessionId);
+    if (pending && pending.turnId !== context.turnId) {
+      await this.store.deletePending(context.customerId, context.sessionId);
+    }
   }
 
   private async assertCancellable(customerId: string, orderId: string): Promise<void> {

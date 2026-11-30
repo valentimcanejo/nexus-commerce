@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { type BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { Inject, Injectable } from '@nestjs/common';
-import { CancellationsService } from '../cancellations/cancellations.service.js';
+import {
+  type CancellationContext,
+  CancellationsService,
+} from '../cancellations/cancellations.service.js';
 import { type Citation, KnowledgeService } from '../knowledge/knowledge.service.js';
 import { CHAT_MODEL } from '../llm/chat-model.js';
 import { OrdersService } from '../orders/orders.service.js';
@@ -37,21 +40,30 @@ export class AgentService {
   ) {}
 
   async runTurn(input: AgentTurnInput): Promise<AgentTurnResult> {
-    const graph = buildAgentGraph(this.model, this.createTools(input));
-    const state = await graph.invoke(
-      { messages: [...input.history, new HumanMessage(input.message)] },
-      { recursionLimit: MAX_GRAPH_STEPS },
-    );
-    return {
-      answer: state.messages.at(-1)?.text ?? '',
-      citations: uniqueCitations(state.citations),
-      newMessages: state.messages.slice(input.history.length),
+    const context = {
+      customerId: input.customerId,
+      sessionId: input.sessionId,
+      turnId: randomUUID(),
     };
+    const graph = buildAgentGraph(this.model, this.createTools(context, input.message));
+    try {
+      const state = await graph.invoke(
+        { messages: [...input.history, new HumanMessage(input.message)] },
+        { recursionLimit: MAX_GRAPH_STEPS },
+      );
+      return {
+        answer: state.messages.at(-1)?.text ?? '',
+        citations: uniqueCitations(state.citations),
+        newMessages: state.messages.slice(input.history.length),
+      };
+    } finally {
+      await this.cancellationsService.discardUnanswered(context);
+    }
   }
 
   // Identity and the raw user message are bound here, from the request, never from the model.
-  private createTools({ customerId, sessionId, message }: AgentTurnInput) {
-    const context = { customerId, sessionId, turnId: randomUUID() };
+  private createTools(context: CancellationContext, message: string) {
+    const { customerId } = context;
     return [
       createGetOrderTool(this.ordersService, customerId),
       createSearchKnowledgeTool(this.knowledgeService),

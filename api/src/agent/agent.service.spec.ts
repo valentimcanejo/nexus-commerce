@@ -155,6 +155,27 @@ describe('AgentService.runTurn', () => {
     });
   });
 
+  it('does not accept a "sim" given turns after the cancellation was asked', async () => {
+    const { agent } = setup([
+      callTool('request_cancellation', { orderId: '12345' }, 'call-1'),
+      new AIMessage('Confirma o cancelamento?'),
+      new AIMessage('Eletrônicos podem ser devolvidos em até 7 dias. Quer saber mais?'),
+      callTool('request_cancellation', { orderId: '12345' }, 'call-2'),
+      new AIMessage('Confirma o cancelamento?'),
+    ]);
+    const turn = (message: string, history: BaseMessage[]) =>
+      agent.runTurn({ customerId: ANA, sessionId: 's1', message, history });
+
+    const first = await turn('Quero cancelar o pedido 12345.', []);
+    const second = await turn('Qual a política de devolução?', first.newMessages);
+    const third = await turn('sim', [...first.newMessages, ...second.newMessages]);
+
+    expect(toolResults(third.newMessages)[0]).toMatchObject({
+      ok: true,
+      data: { status: 'pending_confirmation' },
+    });
+  });
+
   it('stops a model that keeps calling tools instead of looping forever', async () => {
     const steps = Array.from({ length: 20 }, (_, index) =>
       callTool('get_order', { orderId: '12345' }, `call-${String(index)}`),

@@ -84,6 +84,26 @@ describe('CancellationsService.requestCancellation', () => {
   });
 });
 
+describe('CancellationsService.discardUnanswered', () => {
+  it('drops a pending request created in an earlier turn', async () => {
+    const { store, service } = createService();
+    await service.requestCancellation(turn1, '12345');
+
+    await service.discardUnanswered(turn2);
+
+    expect(await store.findPending(ANA, 's1')).toBeUndefined();
+  });
+
+  it('keeps a pending request created in the current turn', async () => {
+    const { store, service } = createService();
+    await service.requestCancellation(turn1, '12345');
+
+    await service.discardUnanswered(turn1);
+
+    expect(await store.findPending(ANA, 's1')).toBeDefined();
+  });
+});
+
 describe('CancellationsService.confirmCancellation', () => {
   it('registers the cancellation and clears the pending request', async () => {
     const { store, service } = createService();
@@ -96,7 +116,7 @@ describe('CancellationsService.confirmCancellation', () => {
     expect(await store.findPending(ANA, 's1')).toBeUndefined();
   });
 
-  it('does not register without an explicit confirmation and keeps the pending request', async () => {
+  it('does not register without an explicit confirmation and carries the request to the next turn', async () => {
     const { store, service } = createService();
     await service.requestCancellation(turn1, '12345');
 
@@ -104,7 +124,7 @@ describe('CancellationsService.confirmCancellation', () => {
       CancellationNotConfirmedError,
     );
     expect(await store.findRecord('12345')).toBeUndefined();
-    expect(await store.findPending(ANA, 's1')).toBeDefined();
+    expect(await store.findPending(ANA, 's1')).toMatchObject({ orderId: '12345', turnId: 't2' });
   });
 
   it('refuses when nothing is pending', async () => {
@@ -161,6 +181,17 @@ describe('CancellationsService.confirmCancellation', () => {
     vi.advanceTimersByTime(5 * 60 * 1000);
 
     await expect(service.confirmCancellation(turn2, '12345', 'sim')).rejects.toBeInstanceOf(
+      NoPendingCancellationError,
+    );
+  });
+
+  it('refuses a pending request that was not answered in the turn right after it', async () => {
+    const { service } = createService();
+    await service.requestCancellation(turn1, '12345');
+    await service.discardUnanswered(turn2);
+    const turn3 = { ...turn1, turnId: 't3' };
+
+    await expect(service.confirmCancellation(turn3, '12345', 'sim')).rejects.toBeInstanceOf(
       NoPendingCancellationError,
     );
   });
