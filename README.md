@@ -98,7 +98,11 @@ trocar por um armazenamento externo sem mexer nos serviços.
 - **Duas fases, com estado no servidor.** A primeira chamada de `request_cancellation` só cria uma
   pendência (cliente + sessão + pedido, expira em 5 minutos). O registro acontece numa chamada
   posterior que atenda a todas as condições: turno seguinte, mesma sessão, mesmo pedido, pendência não
-  expirada. Assim o modelo não consegue pedir e confirmar no mesmo turno.
+  expirada. Assim o modelo não consegue pedir e confirmar no mesmo turno. Se o turno seguinte não
+  responder à pendência, ela é descartada: um "sim" dado depois pode ser resposta a outra pergunta.
+- **Só o cliente abre um cancelamento.** A pendência só é criada se a mensagem do cliente naquele
+  turno fala em cancelar. Um modelo que obedeça uma instrução injetada num documento não consegue
+  abrir um cancelamento que o cliente não pediu e depois aproveitar um "sim" vago.
 - **A confirmação é a mensagem crua do usuário, não o modelo.** A tool recebe o texto original do
   turno por closure e o compara com uma lista fechada de confirmações ("sim", "confirmo", "pode
   cancelar"…). Perguntas, condições ou hesitações não contam, e o assistente pergunta de novo. É
@@ -354,8 +358,9 @@ rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
 - **Busca léxica.** BM25 não entende sinônimos ("estorno" não encontra "reembolso"), e o stemming é
   heurístico. Um `##` dentro de bloco de código quebraria o chunk.
 - **Citações = tudo que a busca retornou no turno**, não só os trechos que o modelo usou na resposta.
-- **Confirmação rígida.** Respostas como "s" ou "pode ser" não confirmam o cancelamento, e o
-  assistente pergunta de novo.
+- **Cancelamento rígido.** Respostas como "s" ou "pode ser" não confirmam, e o assistente pergunta
+  de novo. Pedir com outras palavras ("quero desistir da compra") não abre o cancelamento: o cliente
+  precisa dizer "cancelar".
 - **Cancelamento só registrado.** O pedido não muda de status: o registro é a solicitação, como numa
   integração real que dependesse de outro sistema.
 - **Estado em memória.** Histórico, pendências e cancelamentos somem quando o servidor reinicia e não

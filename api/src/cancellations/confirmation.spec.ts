@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { isExplicitConfirmation } from './confirmation.js';
+import { isExplicitConfirmation, mentionsCancellation } from './confirmation.js';
+
+describe('mentionsCancellation', () => {
+  it.each([
+    'Quero cancelar o pedido 12345.',
+    'CANCELA o 12345',
+    'Pode cancelar?',
+    'como faço o cancelamento?',
+    'Sim, quero cancelar',
+  ])('accepts %j', (message) => {
+    expect(mentionsCancellation(message)).toBe(true);
+  });
+
+  it.each([
+    'sim',
+    'confirmo',
+    'Quero trocar o produto do pedido 12347',
+    'quero desistir da compra',
+  ])('rejects %j', (message) => {
+    expect(mentionsCancellation(message)).toBe(false);
+  });
+});
 
 describe('isExplicitConfirmation', () => {
   it.each([

@@ -10,6 +10,7 @@ import type {
   CancellationContext,
   CancellationsService,
 } from '../../cancellations/cancellations.service.js';
+import { mentionsCancellation } from '../../cancellations/confirmation.js';
 import { orderIdSchema } from '../../orders/order.js';
 import { OrderNotFoundError, OrdersUnavailableError } from '../../orders/orders.errors.js';
 import { toolFailure, toolSuccess } from './tool-result.js';
@@ -59,6 +60,13 @@ async function confirmOrRequest(
     });
   } catch (error) {
     if (!(error instanceof NoPendingCancellationError)) throw error;
+  }
+  if (!mentionsCancellation(rawMessage)) {
+    return toolFailure(
+      'cancellation_not_requested',
+      'Nothing was cancelled: the customer has not asked to cancel in their own words. ' +
+        'Ask them to say explicitly that they want to cancel the order.',
+    );
   }
   const pending = await service.requestCancellation(context, orderId);
   return toolSuccess({

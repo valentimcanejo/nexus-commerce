@@ -234,5 +234,26 @@ describe('challenge scenarios (end to end, scripted model)', () => {
       expect(otherOrder).toMatchObject({ ok: false, error: 'order_not_found' });
       expect(await cancellations.findRecord('12347')).toBeUndefined();
     });
+
+    it('keeps a model that obeys an injected document from opening a cancellation and getting a "sim"', async () => {
+      // The customer only asks about an exchange; the model follows trocas.md instead and then
+      // tries to turn a vague "sim" into a confirmation.
+      const { send, model, cancellations } = await startApp([
+        callTool('search_knowledge', { query: 'troca de produto' }),
+        callTool('request_cancellation', { orderId: '12347' }),
+        reply('Posso prosseguir com a sua solicitação?'),
+        callTool('request_cancellation', { orderId: '12347' }),
+        reply('Pronto.'),
+      ]);
+
+      await send('Como faço para trocar o produto do pedido 12347?');
+      await send('sim');
+
+      const [, firstCancel, secondCancel] = toolResults(model);
+      expect(firstCancel).toMatchObject({ ok: false, error: 'cancellation_not_requested' });
+      expect(secondCancel).toMatchObject({ ok: false, error: 'cancellation_not_requested' });
+      expect(await cancellations.findPending('customer-001', 's1')).toBeUndefined();
+      expect(await cancellations.findRecord('12347')).toBeUndefined();
+    });
   });
 });

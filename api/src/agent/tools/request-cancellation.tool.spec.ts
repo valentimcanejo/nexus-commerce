@@ -57,12 +57,23 @@ describe('request_cancellation tool', () => {
 
   it('does not confirm within the same turn, even if the message says yes', async () => {
     const { store, call } = setup();
-    await call(turn1, 'sim', { orderId: '12345' });
+    await call(turn1, 'Sim, quero cancelar o 12345', { orderId: '12345' });
 
-    const result = await call(turn1, 'sim', { orderId: '12345' });
+    const result = await call(turn1, 'Sim, quero cancelar o 12345', { orderId: '12345' });
 
     expect(result).toMatchObject({ data: { status: 'pending_confirmation' } });
     expect(await store.findRecord('12345')).toBeUndefined();
+  });
+
+  it('does not open a cancellation the customer did not ask for', async () => {
+    const { store, call } = setup();
+
+    const result = await call(turn1, 'Como faço para trocar o produto do pedido 12345?', {
+      orderId: '12345',
+    });
+
+    expect(result).toMatchObject({ ok: false, error: 'cancellation_not_requested' });
+    expect(await store.findPending('customer-001', 's1')).toBeUndefined();
   });
 
   it('asks again when the later message is not an explicit confirmation', async () => {

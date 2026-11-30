@@ -155,7 +155,7 @@ describe('AgentService.runTurn', () => {
     });
   });
 
-  it('does not accept a "sim" given turns after the cancellation was asked', async () => {
+  it('does not accept a confirmation given turns after the cancellation was asked', async () => {
     const { agent } = setup([
       callTool('request_cancellation', { orderId: '12345' }, 'call-1'),
       new AIMessage('Confirma o cancelamento?'),
@@ -168,7 +168,7 @@ describe('AgentService.runTurn', () => {
 
     const first = await turn('Quero cancelar o pedido 12345.', []);
     const second = await turn('Qual a política de devolução?', first.newMessages);
-    const third = await turn('sim', [...first.newMessages, ...second.newMessages]);
+    const third = await turn('sim, pode cancelar', [...first.newMessages, ...second.newMessages]);
 
     expect(toolResults(third.newMessages)[0]).toMatchObject({
       ok: true,
