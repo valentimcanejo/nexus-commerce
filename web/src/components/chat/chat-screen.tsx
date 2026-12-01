@@ -2,6 +2,7 @@ import { SquarePen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useChat } from '@/hooks/use-chat';
 import type { Customer } from '@/lib/customers';
+import { ChatErrorAlert } from './chat-error-alert';
 import { Composer } from './composer';
 import { CustomerSelect } from './customer-select';
 import { MessageList } from './message-list';
@@ -48,7 +49,8 @@ export function ChatScreen({ customer, onCustomerChange }: ChatScreenProps) {
       </main>
 
       <footer className="border-t border-border bg-muted/30">
-        <div className="mx-auto max-w-3xl px-4 py-3">
+        <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-3">
+          {chat.error && <ChatErrorAlert error={chat.error} onRetry={chat.retry} />}
           <Composer disabled={chat.pending} onSend={chat.send} />
         </div>
       </footer>

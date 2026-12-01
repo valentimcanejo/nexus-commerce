@@ -33,6 +33,12 @@ describe('MessageList', () => {
     expect(item?.getAttribute('title')).toBe('entregas.md');
   });
 
+  it('shows the trace code of each answer to match it with the server logs', () => {
+    render(<MessageList messages={messages} pending={false} />);
+
+    expect(screen.getByText('Código de atendimento trace-1')).toBeDefined();
+  });
+
   it('shows no sources block when the answer has no citations', () => {
     render(<MessageList messages={messages.slice(0, 1)} pending={false} />);
 

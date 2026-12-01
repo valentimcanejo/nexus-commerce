@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { sendMessage } from '@/lib/chat-api';
+import { ChatError, sendMessage } from '@/lib/chat-api';
 
 vi.mock('@/lib/chat-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/chat-api')>()),
@@ -54,6 +54,27 @@ describe('App', () => {
     expect(screen.getByRole('list', { name: 'Fontes consultadas' }).textContent).toContain(
       'Política de Devoluções',
     );
+  });
+
+  it('shows why an answer failed and gets it on retry, without repeating the question', async () => {
+    sendMessageMock.mockRejectedValueOnce(
+      new ChatError('unavailable', 'O assistente está indisponível.', 'trace-err'),
+    );
+    render(<App />);
+
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Mensagem' }),
+      'Qual o status do pedido 12345?{Enter}',
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'O assistente está indisponível.',
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+
+    expect(await screen.findByText('Resposta para: Qual o status do pedido 12345?')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByText('Qual o status do pedido 12345?')).toHaveLength(1);
   });
 
   it('sends a suggested question with one click', async () => {
