@@ -27,9 +27,10 @@ const knowledge = new KnowledgeService([
 function setup(steps: ScriptStep[]) {
   const model = new ScriptedChatModel(steps);
   const orders = new OrdersService(new InMemoryOrdersApi(seedOrders));
-  const cancellations = new CancellationsService(orders, new InMemoryCancellationStore());
+  const store = new InMemoryCancellationStore();
+  const cancellations = new CancellationsService(orders, store);
   const agent = new AgentService(model, orders, knowledge, cancellations);
-  return { model, agent };
+  return { model, agent, store };
 }
 
 function callTool(name: string, args: Record<string, unknown>, id = 'call-1') {
@@ -174,6 +175,35 @@ describe('AgentService.runTurn', () => {
       ok: true,
       data: { status: 'pending_confirmation' },
     });
+  });
+
+  it('runs tool calls of one step in order, so cancellations do not overwrite each other', async () => {
+    const { agent, store } = setup([
+      callTool('request_cancellation', { orderId: '12345' }, 'call-1'),
+      new AIMessage('Confirma o cancelamento do 12345?'),
+      new AIMessage({
+        content: '',
+        tool_calls: [
+          { id: 'call-2', name: 'request_cancellation', args: { orderId: '12345' } },
+          { id: 'call-3', name: 'request_cancellation', args: { orderId: '12347' } },
+        ],
+      }),
+      new AIMessage('12345 cancelado. Confirma o cancelamento do 12347?'),
+    ]);
+    // A real store does I/O; a slow delete is what let a parallel call lose its pending request.
+    const deletePending = store.deletePending.bind(store);
+    store.deletePending = async (customerId, sessionId) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await deletePending(customerId, sessionId);
+    };
+    const turn = (message: string, history: BaseMessage[]) =>
+      agent.runTurn({ customerId: ANA, sessionId: 's1', message, history });
+
+    const first = await turn('Quero cancelar o pedido 12345.', []);
+    await turn('sim, pode cancelar', first.newMessages);
+
+    expect(await store.findRecord('12345')).toBeDefined();
+    expect(await store.findPending(ANA, 's1')).toMatchObject({ orderId: '12347' });
   });
 
   it('stops a model that keeps calling tools instead of looping forever', async () => {

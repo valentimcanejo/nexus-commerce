@@ -42,7 +42,12 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
   async function toolsNode(state: AgentStateType) {
     const last = state.messages.at(-1);
     const calls = last instanceof AIMessage ? (last.tool_calls ?? []) : [];
-    const messages = await Promise.all(calls.map((call) => runToolCall(toolsByName, call)));
+    // One at a time: tools like request_cancellation read and write the same session state, and
+    // running them in parallel lets one call overwrite what another just saved.
+    const messages: ToolMessage[] = [];
+    for (const call of calls) {
+      messages.push(await runToolCall(toolsByName, call));
+    }
     return { messages, citations: messages.flatMap(citationsOf) };
   }
 

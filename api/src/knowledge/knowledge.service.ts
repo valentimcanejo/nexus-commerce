@@ -16,7 +16,9 @@ export interface KnowledgeResult {
 }
 
 const MAX_RESULTS = 3;
-// Measured on the policy docs: valid questions reach 1.0, off-topic ones stay below ~0.4.
+// Coverage is the IDF-weighted share of the query found in a chunk, so 0.5 means "most of what is
+// distinctive in the question is there", independent of the corpus. A question with half its
+// meaningful terms missing is more likely off-topic than answerable.
 const MIN_COVERAGE = 0.5;
 
 @Injectable()
