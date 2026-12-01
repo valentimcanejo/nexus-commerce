@@ -3,20 +3,27 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
+// Each package has its own Prettier and config; files outside them are left alone.
+const PACKAGES = ['api', 'web'];
+
 const input = JSON.parse(readFileSync(0, 'utf8'));
 const filePath = input.tool_input?.file_path;
-const apiDir = resolve(process.env.CLAUDE_PROJECT_DIR ?? input.cwd ?? '.', 'api');
-const prettier = join(apiDir, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
+const projectDir = resolve(process.env.CLAUDE_PROJECT_DIR ?? input.cwd ?? '.');
 
-const insideApi = (file) => {
-  const rel = relative(apiDir, resolve(file));
+const isInside = (dir, file) => {
+  const rel = relative(dir, resolve(file));
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 };
 
-if (filePath && insideApi(filePath) && existsSync(prettier)) {
+const packageDir = filePath
+  ? PACKAGES.map((name) => join(projectDir, name)).find((dir) => isInside(dir, filePath))
+  : undefined;
+const prettier = packageDir && join(packageDir, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
+
+if (prettier && existsSync(prettier)) {
   try {
     execFileSync(process.execPath, [prettier, '--write', '--ignore-unknown', resolve(filePath)], {
-      cwd: apiDir,
+      cwd: packageDir,
       stdio: 'ignore',
     });
   } catch {

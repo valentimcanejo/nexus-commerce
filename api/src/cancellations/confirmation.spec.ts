@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isExplicitConfirmation, mentionsCancellation } from './confirmation.js';
+import { isExplicitConfirmation, isUnclearReply, mentionsCancellation } from './confirmation.js';
 
 describe('mentionsCancellation', () => {
   it.each([
@@ -53,4 +53,17 @@ describe('isExplicitConfirmation', () => {
   ])('rejects %j', (message) => {
     expect(isExplicitConfirmation(message)).toBe(false);
   });
+});
+
+describe('isUnclearReply', () => {
+  it.each(['s', 'talvez', 'pode ser', 'acho que sim', 'Ok!'])('accepts %j', (message) => {
+    expect(isUnclearReply(message)).toBe(true);
+  });
+
+  it.each(['não', 'N', 'nem pensar', 'Qual o prazo?', 'Qual o status do pedido 12346', '   '])(
+    'rejects %j',
+    (message) => {
+      expect(isUnclearReply(message)).toBe(false);
+    },
+  );
 });

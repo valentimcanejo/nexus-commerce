@@ -153,6 +153,44 @@ describe('challenge scenarios (end to end, scripted model)', () => {
       expect(await cancellations.findRecord('12345')).toMatchObject({ orderId: '12345' });
     });
 
+    it('still confirms after an unclear reply that the model only answered with a question', async () => {
+      const { send, cancellations } = await startApp([
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Confirma o cancelamento do pedido 12345? Responda "sim" ou "confirmo".'),
+        reply('Por favor, responda "sim" ou "confirmo".'),
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Cancelamento solicitado.'),
+      ]);
+
+      await send('quero cancelar o pedido');
+      await send('s');
+      expect(await cancellations.findRecord('12345')).toBeUndefined();
+      await send('sim');
+
+      expect(await cancellations.findRecord('12345')).toMatchObject({ orderId: '12345' });
+    });
+
+    it('drops the pending request when the customer moves on, so a later "sim" cancels nothing', async () => {
+      const { send, model, cancellations } = await startApp([
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Confirma o cancelamento do pedido 12345?'),
+        callTool('get_order', { orderId: '12346' }),
+        reply('O pedido 12346 foi enviado. Quer o código de rastreio?'),
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Não há cancelamento aguardando confirmação.'),
+      ]);
+
+      await send('Quero cancelar o pedido 12345.');
+      await send('Qual o status do pedido 12346?');
+      await send('sim');
+
+      expect(toolResults(model).at(-1)).toMatchObject({
+        ok: false,
+        error: 'cancellation_not_requested',
+      });
+      expect(await cancellations.findRecord('12345')).toBeUndefined();
+    });
+
     it('"E qual a previsão de entrega dele?" keeps the order from the previous turn', async () => {
       const { send, model } = await startApp([
         callTool('get_order', { orderId: '12345' }),

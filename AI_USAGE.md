@@ -82,6 +82,10 @@ um documento, estão nas Limitações do README.
   item 1 acima descartou a pendência. Os mais de 250 testes automatizados não pegaram isso porque o
   modelo roteirizado dos testes sempre chamava a tool. Escolhi a correção (renovar a pendência
   quando o cliente repete o pedido), que ganhou um teste e2e que falha sem ela.
+- **O mesmo problema com uma resposta ambígua.** Testando pelo front, respondi "s" ao pedido de
+  confirmação. O modelo só pediu de novo, sem chamar a tool, a pendência foi descartada, e o "sim"
+  seguinte já não cancelava. Ampliei a correção: uma resposta curta e ambígua (até três palavras,
+  sem pergunta e sem "não") também mantém a pendência para o turno seguinte.
 
 ## O que verifiquei
 

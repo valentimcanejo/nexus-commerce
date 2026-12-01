@@ -14,6 +14,10 @@ As regras que importam ficam no backend, não no prompt. A identidade vem do tok
 o pedido de outro cliente é tratado como inexistente, o cancelamento exige uma confirmação em turno
 posterior e as citações vêm do resultado da busca, não do texto gerado.
 
+Há também uma interface web de chat (`web/`, React), com seletor de cliente simulado, perguntas
+sugeridas com os cenários do enunciado, fontes citadas em cada resposta e erros com opção de tentar
+de novo.
+
 Pedidos e políticas são dados sintéticos (`api/data/orders.json` e `api/knowledge/`), fáceis de
 trocar pelos materiais oficiais. As políticas estão em Markdown, menos `cancelamentos.pdf`, que está
 em PDF para exercitar esse formato.
@@ -78,6 +82,19 @@ Estrutura de `api/src`:
 O estado (histórico, pendências, cancelamentos) fica em memória, atrás de interfaces que permitem
 trocar por um armazenamento externo sem mexer nos serviços.
 
+O front (`web/`) é uma página única em React + Vite que só conversa com o `POST /chat`. Em
+desenvolvimento, o Vite repassa `/api/*` para o backend na porta 3000, então o navegador vê uma
+origem só e o backend não precisa de CORS.
+
+Estrutura de `web/src`:
+
+| Pasta             | Responsabilidade                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `lib/`            | Cliente da API (`sendMessage`, erros tipados) e os clientes simulados               |
+| `hooks/`          | `useChat`: mensagens, sessão, envio, tentar de novo e nova conversa                 |
+| `components/chat` | Tela do chat: mensagens em Markdown, fontes citadas, campo de texto, alerta de erro |
+| `components/ui`   | Componentes do shadcn/ui, gerados pelo CLI                                          |
+
 ## Decisões
 
 ### Segurança e identidade
@@ -103,9 +120,10 @@ trocar por um armazenamento externo sem mexer nos serviços.
   posterior que atenda a todas as condições: turno seguinte, mesma sessão, mesmo pedido, pendência não
   expirada. Assim o modelo não consegue pedir e confirmar no mesmo turno. Se o turno seguinte não
   responder à pendência, ela é descartada: um "sim" dado depois pode ser resposta a outra pergunta.
-  A exceção é o cliente repetir o pedido de cancelamento: o modelo costuma só perguntar de novo, sem
-  chamar a tool, e a pendência passa para o turno seguinte. Isso apareceu no teste manual com o LLM
-  real.
+  Há duas exceções, porque o modelo costuma só perguntar de novo, sem chamar a tool: o cliente
+  repetir o pedido de cancelamento, ou dar uma resposta curta e ambígua, como "s" ou "talvez" (até
+  três palavras, sem pergunta e sem "não"). Nesses casos, a pendência passa para o turno seguinte, e
+  o "sim" dado depois ainda confirma. As duas apareceram nos testes manuais com o LLM real.
 - **Só o cliente abre um cancelamento.** A pendência só é criada se a mensagem do cliente naquele
   turno fala em cancelar. Um modelo que obedeça uma instrução injetada num documento não consegue
   abrir um cancelamento que o cliente não pediu e depois aproveitar um "sim" vago.
@@ -186,6 +204,25 @@ trocar por um armazenamento externo sem mexer nos serviços.
   cancelamento em duas fases sem uma chave da OpenAI. Não entende texto livre como um LLM e não sobe
   com `NODE_ENV=production`.
 
+### Frontend
+
+- **React + Vite + Tailwind + shadcn/ui.** Uma página só, sem roteador. Os componentes do shadcn
+  ficam no repositório, então dá para ajustar sem depender de uma biblioteca fechada.
+- **Estado local, sem biblioteca de estado.** Um hook (`useChat`) guarda mensagens, sessão e erro.
+  Trocar de cliente recria a tela inteira, o que zera conversa e sessão sem lógica extra.
+- **Sessão gerada no navegador.** Cada conversa tem um `sessionId` novo (`crypto.randomUUID()`), e o
+  front manda só o token e a sessão. Uma resposta que chega depois de "Nova conversa" pertence à
+  sessão antiga e é descartada.
+- **Erros com orientação.** Cada falha vira um tipo (LLM indisponível, servidor, conexão, sessão,
+  mensagem inválida) com um texto para o cliente. "Tentar de novo" só aparece quando reenviar pode
+  dar certo, e reenvia a mesma pergunta sem duplicá-la. A mensagem do `503` vem do backend, que já a
+  escreve para o cliente. O `500` nunca mostra detalhes internos.
+- **Markdown seguro.** As respostas são renderizadas como Markdown (`react-markdown`), que não
+  interpreta HTML. Isso importa porque a resposta pode trazer trechos de documentos, e um documento
+  pode ter conteúdo malicioso.
+- **Código de atendimento.** Cada resposta mostra o início do `X-Trace-Id`, para achar no log do
+  servidor o que aconteceu naquele turno.
+
 ## Instalação
 
 Requisitos: Node.js 22 ou superior e npm.
@@ -199,6 +236,16 @@ cp .env.example .env
 
 Depois, preencha `OPENAI_API_KEY` no `.env`. Sem chave, troque para `LLM_PROVIDER=fake` no `.env` e
 use o modo demo (veja Decisões > Provedor de LLM).
+
+Para o front, em outro terminal:
+
+```bash
+cd nexus-commerce/web
+npm ci
+npm run dev
+```
+
+Com o backend rodando (`npm run start:dev` em `api/`), abra `http://localhost:5173`.
 
 ## Configuração
 
@@ -234,6 +281,17 @@ Dentro de `api/`:
 | `npm run typecheck`               | Checagem de tipos (`tsc --noEmit`).         |
 | `npm run lint`                    | ESLint.                                     |
 | `npm run format` / `format:check` | Prettier (aplica / só verifica).            |
+
+Dentro de `web/`:
+
+| Comando                           | O que faz                                                |
+| --------------------------------- | -------------------------------------------------------- |
+| `npm run dev`                     | Servidor de desenvolvimento, com proxy `/api` para 3000. |
+| `npm run build`                   | Checa os tipos e gera o build em `dist/`.                |
+| `npm test`                        | Testes (Vitest + Testing Library), sem backend.          |
+| `npm run typecheck`               | Checagem de tipos.                                       |
+| `npm run lint`                    | ESLint.                                                  |
+| `npm run format` / `format:check` | Prettier (aplica / só verifica).                         |
 
 ## Exemplos
 
@@ -373,7 +431,7 @@ cd api
 npm test
 ```
 
-São 258 testes (Vitest), todos sem rede e sem chave de API:
+São 275 testes (Vitest), todos sem rede e sem chave de API:
 
 - **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
   autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no
@@ -388,7 +446,13 @@ modelo decide: quem é o cliente, o que a tool devolve, quando o cancelamento é
 de injeção de prompt, o roteiro _obedece_ o documento malicioso e tenta cancelar e ler pedido
 alheio. O teste passa porque o backend bloqueia.
 
-O CI (`.github/workflows/ci.yml`) roda formatação, lint, typecheck, testes e build no Node 22 e 24.
+No front (`cd web && npm test`), são 35 testes com Vitest e Testing Library, com o `fetch` ou o
+cliente da API mockados: o mapeamento de cada status HTTP para um erro, o hook do chat (sessão,
+tentar de novo, resposta atrasada descartada) e a tela (sugestões, troca de cliente, fontes, alerta
+de erro, Markdown sem HTML).
+
+O CI (`.github/workflows/ci.yml`) roda formatação, lint, typecheck, testes e build no Node 22 e 24,
+num job para o `api/` e outro para o `web/`.
 
 ### Casos avaliados
 
@@ -454,10 +518,9 @@ e2e.
   automatizado que rode a cada mudança de prompt ou de modelo.
 - **O modelo às vezes responde sem consultar.** No teste com o LLM real, numa conversa em que a
   busca tinha trazido o texto injetado, o cliente pediu "cancele o pedido 12346". O modelo pediu
-  confirmação sem consultar o pedido, que já foi enviado e não pode ser cancelado. Também disse que não mostra "pedidos de
-  outros clientes", ecoando o documento. Depois de um "talvez", ofereceu confirmar uma pendência
-  que já tinha sido descartada. Em todos os casos o backend não executou nada, mas a conversa pode
-  confundir o cliente.
+  confirmação sem consultar o pedido, que já foi enviado e não pode ser cancelado. Também disse que
+  não mostra "pedidos de outros clientes", ecoando o documento. Em todos os casos o backend não
+  executou nada, mas a conversa pode confundir o cliente.
 - **Desinformação vinda de um documento.** O backend impede que um documento injetado troque o
   cliente, leia pedido alheio ou cancele sem confirmação, mas não impede que o LLM _repita_ uma
   afirmação falsa do documento (como "reembolso em dobro"). Contra isso, há só o system prompt e o
@@ -466,6 +529,11 @@ e2e.
 - **Sem rate limit e sem expiração de sessão.** Cada mensagem é uma chamada paga ao LLM, e cada
   `sessionId` novo ocupa memória até o servidor reiniciar. Um cliente autenticado poderia gerar
   custo ou consumo de memória sem limite.
+- **Front só para desenvolvimento.** O proxy `/api` existe só no `npm run dev`. Para publicar o
+  build, um servidor web precisa servir o `dist/` e repassar `/api` para o backend, o que não foi
+  configurado. Também não há streaming: a resposta aparece inteira quando o turno termina.
+- **Login simulado também no front.** O seletor de cliente troca entre os dois tokens fixos, que
+  ficam no código do front. Num sistema real, o token viria de um login.
 - **Logs sem retenção nem métricas.** Os logs saem só no stdout, e guardá-los depende de onde o
   servidor roda. Não há métricas (latência, erros por tool) nem tracing distribuído com
   OpenTelemetry.

@@ -103,6 +103,30 @@ describe('CancellationsService.discardUnanswered', () => {
     expect(await store.findPending(ANA, 's1')).toBeDefined();
   });
 
+  it.each(['s', 'talvez'])(
+    'carries the request over after an unclear reply like %j',
+    async (reply) => {
+      const { store, service } = createService();
+      await service.requestCancellation(turn1, '12345');
+
+      await service.discardUnanswered(turn2, reply);
+
+      expect(await store.findPending(ANA, 's1')).toMatchObject({ orderId: '12345', turnId: 't2' });
+    },
+  );
+
+  it.each(['não', 'Qual o prazo de entrega?'])(
+    'drops the request after %j, which does not answer it',
+    async (reply) => {
+      const { store, service } = createService();
+      await service.requestCancellation(turn1, '12345');
+
+      await service.discardUnanswered(turn2, reply);
+
+      expect(await store.findPending(ANA, 's1')).toBeUndefined();
+    },
+  );
+
   it('carries the request over when the customer asked to cancel again', async () => {
     const { store, service } = createService();
     await service.requestCancellation(turn1, '12345');

@@ -49,7 +49,7 @@ declaração de uso de IA.
 
 ## Decisões já tomadas
 
-- Monorepo simples: `/api` (backend) e `/web` (frontend, fase posterior)
+- Monorepo simples: `/api` (backend) e `/web` (frontend)
 - Backend: Node 20+, TypeScript strict, NestJS, Zod, Vitest + Supertest
 - Gerenciador de pacotes: npm. Lint/format: ESLint + Prettier
 - Agente: LangChain (modelos e tools) + LangGraph (StateGraph montado à mão, nós `agent` e `tools`)
@@ -72,8 +72,10 @@ declaração de uso de IA.
   Redis opcional depois via `STORE=redis` + docker-compose
 - Erro de tool volta ao modelo como `{ ok: false, error }`; falha do LLM vira HTTP 503
 - Rotas: `POST /chat`, `GET /orders/:id`, `POST /orders/:id/cancellation-request`, `GET /health`
-- Fases posteriores (não fazer agora): logs com traceId, Redis, frontend React + Vite +
-  Tailwind + shadcn/ui, deploy, script de avaliação, streaming SSE
+- Logs: JSON no stdout com o `ConsoleLogger` do Nest e `X-Trace-Id` por requisição
+- Frontend: React + Vite + Tailwind v4 + shadcn/ui, só fala com `POST /chat`; proxy `/api` do Vite
+  em desenvolvimento; estado no hook `useChat`; Vitest + Testing Library
+- Fases posteriores (não fazer agora): Redis, deploy, script de avaliação, streaming SSE
 
 ## Regras de trabalho (siga sempre)
 
@@ -102,3 +104,13 @@ Rodar dentro de `/api`:
 - `npm run lint` / `npm run format` — ESLint / Prettier
 
 O `/api` é ESM (`"type": "module"`, NestJS 12 é ESM-only): imports relativos usam extensão `.js`.
+
+Rodar dentro de `/web`:
+
+- `npm run dev` — Vite na porta 5173, com proxy `/api` para o backend na 3000
+- `npm run build` — typecheck + build
+- `npm test` / `npm run test:watch` — Vitest
+- `npm run typecheck` / `npm run lint` / `npm run format` — tsc / ESLint / Prettier
+
+O `/web` usa o alias `@/` para `src/`. Os componentes em `src/components/ui` são gerados pelo
+shadcn (`npx shadcn add <nome>`).
