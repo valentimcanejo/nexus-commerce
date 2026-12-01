@@ -42,6 +42,15 @@ describe('request_cancellation tool', () => {
     expect(await store.findRecord('12345')).toBeUndefined();
   });
 
+  it('accepts the order id sent as a JSON number', async () => {
+    const { call } = setup();
+
+    expect(await call(turn1, 'Quero cancelar o pedido 12345', { orderId: 12345 })).toMatchObject({
+      ok: true,
+      data: { status: 'pending_confirmation', orderId: '12345' },
+    });
+  });
+
   it('registers the cancellation after an explicit confirmation in a later turn', async () => {
     const { store, call } = setup();
     await call(turn1, 'Quero cancelar o pedido 12345', { orderId: '12345' });

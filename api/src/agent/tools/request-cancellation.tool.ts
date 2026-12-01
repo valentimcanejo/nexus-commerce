@@ -13,6 +13,7 @@ import type {
 import { mentionsCancellation } from '../../cancellations/confirmation.js';
 import { orderIdSchema } from '../../orders/order.js';
 import { OrderNotFoundError, OrdersUnavailableError } from '../../orders/orders.errors.js';
+import { orderIdArgument } from './order-id-argument.js';
 import { toolFailure, toolSuccess } from './tool-result.js';
 
 // Context and raw message come from the request and the current turn. The model has no
@@ -40,7 +41,7 @@ export function createRequestCancellationTool(
         "Starts or completes the cancellation of one of the current customer's orders. " +
         'The first call only creates a pending request; the cancellation is registered only ' +
         'after the customer explicitly confirms in a later message and this tool is called again.',
-      schema: z.object({ orderId: z.string().describe('Numeric order id, e.g. "12345"') }),
+      schema: z.object({ orderId: orderIdArgument }),
     },
   );
 }

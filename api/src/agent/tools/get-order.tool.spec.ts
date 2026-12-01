@@ -56,6 +56,10 @@ describe('get_order tool', () => {
     });
   });
 
+  it('accepts the order id sent as a JSON number', async () => {
+    expect(await call(ANA, { orderId: 12345 })).toMatchObject({ ok: true, data: { id: '12345' } });
+  });
+
   it("returns order_not_found for another customer's order", async () => {
     expect(await call(ANA, { orderId: '54321' })).toMatchObject({
       ok: false,

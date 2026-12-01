@@ -5,6 +5,7 @@ import type { CancellationsService } from '../../cancellations/cancellations.ser
 import { canCancel, type Order, orderIdSchema } from '../../orders/order.js';
 import { OrderNotFoundError, OrdersUnavailableError } from '../../orders/orders.errors.js';
 import type { OrdersService } from '../../orders/orders.service.js';
+import { orderIdArgument } from './order-id-argument.js';
 import { toolFailure, toolSuccess } from './tool-result.js';
 
 // The customer is bound here, from the authenticated request; the model only picks the order id.
@@ -39,7 +40,7 @@ export function createGetOrderTool(
         "Looks up one of the current customer's orders by id: status, items, total, delivery " +
         'estimate and whether a cancellation was already requested.',
       // Validated inside the tool so a malformed id becomes a structured error, not an exception.
-      schema: z.object({ orderId: z.string().describe('Numeric order id, e.g. "12345"') }),
+      schema: z.object({ orderId: orderIdArgument }),
     },
   );
 }
