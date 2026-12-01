@@ -73,6 +73,7 @@ Estrutura de `api/src`:
 | `cancellations/` | Pendência, confirmação explícita e registro do cancelamento                                |
 | `conversations/` | Histórico por cliente + sessão                                                             |
 | `config/`        | Variáveis de ambiente validadas com Zod                                                    |
+| `logging/`       | Logger JSON e middleware do `X-Trace-Id`                                                   |
 
 O estado (histórico, pendências, cancelamentos) fica em memória, atrás de interfaces que permitem
 trocar por um armazenamento externo sem mexer nos serviços.
@@ -147,6 +148,20 @@ trocar por um armazenamento externo sem mexer nos serviços.
   estourar, o cliente recebe uma resposta fixa pedindo para reformular, em vez de um erro.
 - **System prompt em inglês, respostas em português.** Os modelos seguem instruções em inglês com
   mais consistência. O prompt é fixo e vem primeiro, o que favorece o cache de prompt do provedor.
+
+### Logs
+
+- **JSON no stdout, uma linha por evento.** Usa o `ConsoleLogger` do próprio Nest, sem dependência
+  nova. A aplicação não grava arquivo nem banco: quem guarda os logs é a plataforma (Docker, serviço
+  de hospedagem). Localmente, basta redirecionar a saída.
+- **Um `traceId` por requisição.** Ele volta no header `X-Trace-Id` e aparece em todas as linhas
+  daquela requisição, inclusive as do agente. Se o cliente mandar um `X-Trace-Id`, ele é reaproveitado
+  quando só tem caracteres seguros (até 64), porque o valor vai direto para o log.
+- **Só ids e códigos, nunca conteúdo.** Os logs têm `customerId`, `sessionId`, `orderId`, nome da tool
+  e código de erro. O texto das mensagens, o token e os dados dos pedidos ficam de fora.
+- **O que é registrado:** cada requisição (status e duração), cada turno do agente (tools chamadas e
+  o resultado de cada uma), falhas de tool (com a causa real, que o modelo não vê), turnos
+  interrompidos (LLM fora, limite de passos) e cada cancelamento registrado, para auditoria.
 
 ### Estado e contexto
 
@@ -329,6 +344,25 @@ curl -X POST localhost:3000/orders/12347/cancellation-request \
 Para simular a API de pedidos fora do ar, suba com `ORDERS_API_DOWN=true`: as rotas de pedido
 respondem `503`, e no chat o assistente informa a indisponibilidade sem inventar dados.
 
+### Logs
+
+Os logs saem no terminal do servidor, em JSON. Toda resposta traz o header `X-Trace-Id`, que liga a
+resposta às linhas de log dela. Um turno de chat em que a Ana pergunta pelo pedido de outro cliente
+gera, por exemplo:
+
+```json
+{"traceId":"5f0c…","level":"log","message":"turn completed","context":"Agent","sessionId":"s1","durationMs":812,"tools":[{"tool":"get_order","error":"order_not_found"}]}
+{"traceId":"5f0c…","level":"log","message":"request completed","context":"HTTP","method":"POST","path":"/chat","status":200,"durationMs":815,"customerId":"customer-001"}
+```
+
+Para guardar os logs de uma sessão local e filtrar depois por `traceId` (com o build, porque o modo
+watch mistura mensagens do compilador na saída):
+
+```bash
+npm run build
+npm start --silent > logs.jsonl
+```
+
 ## Testes
 
 ```bash
@@ -336,7 +370,7 @@ cd api
 npm test
 ```
 
-São 199 testes (Vitest), todos sem rede e sem chave de API:
+São 256 testes (Vitest), todos sem rede e sem chave de API:
 
 - **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
   autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no
@@ -399,7 +433,8 @@ rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
 - **Sem rate limit e sem expiração de sessão.** Cada mensagem é uma chamada paga ao LLM, e cada
   `sessionId` novo ocupa memória até o servidor reiniciar. Um cliente autenticado poderia gerar
   custo ou consumo de memória sem limite.
-- **Sem logs estruturados.** Erros de tool chegam ao modelo, mas não são registrados para
-  investigação.
+- **Logs sem retenção nem métricas.** Os logs saem só no stdout, e guardá-los depende de onde o
+  servidor roda. Não há métricas (latência, erros por tool) nem tracing distribuído com
+  OpenTelemetry.
 
 ## Uso de IA
