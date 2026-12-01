@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '@/hooks/use-chat';
 import { CitationList } from './citation-list';
+import { MarkdownText } from './markdown-text';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -26,7 +27,7 @@ export function MessageList({ messages, pending }: MessageListProps) {
           </p>
         ) : (
           <div key={message.id} className="max-w-[65ch]">
-            <p className="leading-relaxed whitespace-pre-wrap">{message.text}</p>
+            <MarkdownText>{message.text}</MarkdownText>
             <CitationList citations={message.citations} />
           </div>
         ),
