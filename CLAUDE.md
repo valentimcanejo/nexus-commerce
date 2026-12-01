@@ -54,7 +54,8 @@ declaração de uso de IA.
 - Gerenciador de pacotes: npm. Lint/format: ESLint + Prettier
 - Agente: LangChain (modelos e tools) + LangGraph (StateGraph montado à mão, nós `agent` e `tools`)
 - LLM: OpenAI como provedor real; provedor plugável por variável de ambiente;
-  modo `fake` (modelo roteirizado, sem chave) para testes e demo
+  modo `fake` (modelo de demonstração por regras, sem chave) para demo; os testes usam um modelo
+  roteirizado próprio
 - Identidade: token Bearer resolvido por um guard; tools criadas por turno com o usuário preso
   por closure; nenhuma tool recebe `userId`/`customerId`
 - `POST /chat` não recebe `userId` no body (diferente da interface sugerida); a identidade vem

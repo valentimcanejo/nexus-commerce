@@ -162,6 +162,11 @@ trocar por um armazenamento externo sem mexer nos serviços.
 - **OpenAI como provedor real, modelo roteirizado nos testes.** `temperature: 0`, uma retentativa e
   timeout de 30s. Os testes usam um modelo roteirizado (respostas e tool calls predefinidas), sem rede
   nem chave, e por isso validam as garantias do backend de forma determinística.
+- **Modo demo sem chave (`LLM_PROVIDER=fake`).** Um modelo simples escolhe a tool por regras
+  (cancelar, número de pedido, o resto vira busca nas políticas) e responde a partir do resultado.
+  Ele passa pelo mesmo grafo, tools e regras do backend, então dá para ver autorização, citações e
+  cancelamento em duas fases sem uma chave da OpenAI. Não entende texto livre como um LLM e não sobe
+  com `NODE_ENV=production`.
 
 ## Instalação
 
@@ -174,21 +179,22 @@ npm ci
 cp .env.example .env
 ```
 
-Depois, preencha `OPENAI_API_KEY` no `.env`.
+Depois, preencha `OPENAI_API_KEY` no `.env`. Sem chave, troque para `LLM_PROVIDER=fake` no `.env` e
+use o modo demo (veja Decisões > Provedor de LLM).
 
 ## Configuração
 
 Variáveis em `api/.env` (modelo em `api/.env.example`), validadas na inicialização. Se algo estiver
 errado, o servidor não sobe e diz qual variável corrigir.
 
-| Variável          | Padrão         | Descrição                                                         |
-| ----------------- | -------------- | ----------------------------------------------------------------- |
-| `PORT`            | `3000`         | Porta HTTP.                                                       |
-| `NODE_ENV`        | `development`  | `development`, `test` ou `production`.                            |
-| `LLM_PROVIDER`    | `openai`       | `openai`, ou `fake` (modelo roteirizado, só com `NODE_ENV=test`). |
-| `OPENAI_API_KEY`  | —              | Obrigatória com `LLM_PROVIDER=openai`.                            |
-| `OPENAI_MODEL`    | `gpt-4.1-mini` | Modelo da OpenAI.                                                 |
-| `ORDERS_API_DOWN` | `false`        | `true` simula a API de pedidos fora do ar.                        |
+| Variável          | Padrão         | Descrição                                                    |
+| ----------------- | -------------- | ------------------------------------------------------------ |
+| `PORT`            | `3000`         | Porta HTTP.                                                  |
+| `NODE_ENV`        | `development`  | `development`, `test` ou `production`.                       |
+| `LLM_PROVIDER`    | `openai`       | `openai`, ou `fake` (modo demo sem chave, fora de produção). |
+| `OPENAI_API_KEY`  | —              | Obrigatória com `LLM_PROVIDER=openai`.                       |
+| `OPENAI_MODEL`    | `gpt-4.1-mini` | Modelo da OpenAI.                                            |
+| `ORDERS_API_DOWN` | `false`        | `true` simula a API de pedidos fora do ar.                   |
 
 Autenticação simulada: tokens Bearer fixos.
 
@@ -213,7 +219,9 @@ Dentro de `api/`:
 
 ## Exemplos
 
-Com o servidor rodando (`npm run start:dev`), na porta padrão 3000.
+Com o servidor rodando (`npm run start:dev`), na porta padrão 3000. No Windows, acentos passados
+direto na linha de comando podem chegar ao servidor com outra codificação e atrapalhar a busca. Nesse
+caso, envie o corpo a partir de um arquivo UTF-8 (`curl ... --data-binary @mensagem.json`).
 
 ### Chat
 
@@ -383,6 +391,14 @@ rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
 - **Testes não medem a qualidade do LLM real.** Os testes automatizados garantem as regras do
   backend, mas não avaliam se o modelo escolhe a tool certa ou redige bem. Isso pede um conjunto de
   avaliação com o modelo real, que não foi feito.
+- **Desinformação vinda de um documento.** O backend impede que um documento injetado troque o
+  cliente, leia pedido alheio ou cancele sem confirmação, mas não impede que o LLM _repita_ uma
+  afirmação falsa do documento (como "reembolso em dobro"). Contra isso, há só o system prompt e o
+  aviso de que o conteúdo é dado não confiável. O modo demo, que cita o trecho mais relevante
+  literalmente, mostra o texto injetado se a pergunta trouxer essa seção.
+- **Sem rate limit e sem expiração de sessão.** Cada mensagem é uma chamada paga ao LLM, e cada
+  `sessionId` novo ocupa memória até o servidor reiniciar. Um cliente autenticado poderia gerar
+  custo ou consumo de memória sem limite.
 - **Sem logs estruturados.** Erros de tool chegam ao modelo, mas não são registrados para
   investigação.
 
