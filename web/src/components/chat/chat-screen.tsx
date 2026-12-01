@@ -1,0 +1,57 @@
+import { SquarePen } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useChat } from '@/hooks/use-chat';
+import type { Customer } from '@/lib/customers';
+import { Composer } from './composer';
+import { CustomerSelect } from './customer-select';
+import { MessageList } from './message-list';
+import { Suggestions } from './suggestions';
+
+interface ChatScreenProps {
+  customer: Customer;
+  onCustomerChange: (customer: Customer) => void;
+}
+
+export function ChatScreen({ customer, onCustomerChange }: ChatScreenProps) {
+  const chat = useChat(customer.token);
+  const isEmpty = chat.messages.length === 0 && !chat.pending;
+
+  return (
+    <div className="flex h-dvh flex-col bg-background text-foreground">
+      <header className="border-b border-border">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
+          <h1 className="mr-auto text-base font-semibold">
+            Nexus Commerce <span className="font-normal text-muted-foreground">Atendimento</span>
+          </h1>
+          <CustomerSelect customer={customer} onChange={onCustomerChange} />
+          <Button variant="outline" onClick={chat.reset} disabled={isEmpty}>
+            <SquarePen aria-hidden />
+            Nova conversa
+          </Button>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl px-4 py-6">
+          {isEmpty ? (
+            <div className="flex flex-col gap-4">
+              <p className="text-muted-foreground">
+                Olá, {customer.name.split(' ')[0]}. Pergunte sobre o status de um pedido, prazos de
+                entrega, trocas, devoluções ou cancelamentos.
+              </p>
+              <Suggestions items={customer.suggestions} onPick={chat.send} />
+            </div>
+          ) : (
+            <MessageList messages={chat.messages} pending={chat.pending} />
+          )}
+        </div>
+      </main>
+
+      <footer className="border-t border-border bg-muted/30">
+        <div className="mx-auto max-w-3xl px-4 py-3">
+          <Composer disabled={chat.pending} onSend={chat.send} />
+        </div>
+      </footer>
+    </div>
+  );
+}
