@@ -23,16 +23,16 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ OPENAI_API_KEY: '' })).toThrow(/OPENAI_API_KEY/);
   });
 
-  it('accepts the fake provider without a key in tests', () => {
+  it('accepts the fake provider without a key outside production', () => {
+    expect(validateEnv({ NODE_ENV: 'development', LLM_PROVIDER: 'fake' }).LLM_PROVIDER).toBe(
+      'fake',
+    );
     const env = validateEnv({ NODE_ENV: 'test', LLM_PROVIDER: 'fake' });
     expect(env.LLM_PROVIDER).toBe('fake');
     expect(env.OPENAI_API_KEY).toBeUndefined();
   });
 
-  it('rejects the fake provider outside tests', () => {
-    expect(() => validateEnv({ NODE_ENV: 'development', LLM_PROVIDER: 'fake' })).toThrow(
-      /LLM_PROVIDER=fake/,
-    );
+  it('rejects the fake provider in production', () => {
     expect(() => validateEnv({ NODE_ENV: 'production', LLM_PROVIDER: 'fake' })).toThrow(
       /LLM_PROVIDER=fake/,
     );

@@ -20,11 +20,11 @@ export const envSchema = z
         message: 'OPENAI_API_KEY is required when LLM_PROVIDER=openai',
       });
     }
-    if (env.LLM_PROVIDER === 'fake' && env.NODE_ENV !== 'test') {
+    if (env.LLM_PROVIDER === 'fake' && env.NODE_ENV === 'production') {
       ctx.addIssue({
         code: 'custom',
         path: ['LLM_PROVIDER'],
-        message: 'LLM_PROVIDER=fake is only available when NODE_ENV=test',
+        message: 'LLM_PROVIDER=fake is a demo mode and is not available in production',
       });
     }
   });
