@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunkMarkdown } from './chunker.js';
+import { chunkMarkdown, chunkPages } from './chunker.js';
 
 describe('chunkMarkdown', () => {
   it('creates one chunk per ## section with document title and section heading', () => {
@@ -70,5 +70,40 @@ describe('chunkMarkdown', () => {
     const chunks = chunkMarkdown('doc.md', '# T\r\n## Seção\r\nTexto\r\n');
 
     expect(chunks).toMatchObject([{ section: 'Seção', text: 'Texto' }]);
+  });
+});
+
+describe('chunkPages', () => {
+  it('creates one chunk per page, cited by page number', () => {
+    expect(
+      chunkPages('garantia.pdf', ['Prazo de 12 meses.', '  ', 'Central de atendimento.']),
+    ).toEqual([
+      {
+        id: 'garantia.pdf#0',
+        source: 'garantia.pdf',
+        title: 'garantia.pdf',
+        section: 'Página 1',
+        text: 'Prazo de 12 meses.',
+      },
+      {
+        id: 'garantia.pdf#1',
+        source: 'garantia.pdf',
+        title: 'garantia.pdf',
+        section: 'Página 3',
+        text: 'Central de atendimento.',
+      },
+    ]);
+  });
+
+  it('splits a long page by lines into numbered parts', () => {
+    const line = 'x'.repeat(1000);
+
+    const chunks = chunkPages('longo.pdf', [`${line}\n${line}`]);
+
+    expect(chunks.map((chunk) => chunk.section)).toEqual([
+      'Página 1, parte 1',
+      'Página 1, parte 2',
+    ]);
+    expect(chunks.map((chunk) => chunk.text)).toEqual([line, line]);
   });
 });

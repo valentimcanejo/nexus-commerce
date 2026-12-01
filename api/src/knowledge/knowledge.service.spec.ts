@@ -35,8 +35,10 @@ describe('KnowledgeService.search', () => {
   });
 });
 
+const policyChunks = await loadKnowledge(new URL('../../knowledge/', import.meta.url));
+
 describe('KnowledgeService with the policy documents', () => {
-  const service = new KnowledgeService(loadKnowledge(new URL('../../knowledge/', import.meta.url)));
+  const service = new KnowledgeService(policyChunks);
 
   it('finds the electronics returns policy', () => {
     const [top] = service.search('devolução de eletrônicos');

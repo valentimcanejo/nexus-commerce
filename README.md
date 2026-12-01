@@ -7,7 +7,7 @@ entregas, devoluções, trocas e cancelamentos. Ele usa ferramentas e fontes de 
 inventar informação:
 
 - `get_order`: consulta um pedido do cliente autenticado na API de pedidos (simulada);
-- `search_knowledge`: busca nas políticas da empresa (RAG sobre Markdown), com citação do documento;
+- `search_knowledge`: busca nas políticas da empresa (RAG sobre Markdown, TXT e PDF), com citação do documento;
 - `request_cancellation`: solicita o cancelamento de um pedido, só após confirmação explícita.
 
 As regras que importam ficam no backend, não no prompt. A identidade vem do token e nunca do modelo,
@@ -111,8 +111,11 @@ trocar por um armazenamento externo sem mexer nos serviços.
 
 ### RAG
 
-- **Chunk por seção Markdown (`##`).** As políticas já são organizadas por tema em seções, e a seção
-  vira a unidade de citação (documento + seção).
+- **Chunk por seção Markdown (`##`), por página no PDF.** As políticas em Markdown/TXT já são
+  organizadas por tema em seções, e a seção vira a unidade de citação (documento + seção). O PDF não
+  tem cabeçalhos confiáveis para separar o texto, então a unidade é a página. Páginas longas são
+  divididas em partes, e a citação diz "Página 2" ou "Página 2, parte 1". O texto do PDF é extraído
+  com `unpdf`, que não tem dependências nativas.
 - **BM25 em memória, sem embeddings.** Para poucos documentos em português, BM25 é suficiente,
   determinístico e testável, não precisa de outra API nem de banco vetorial e não tem custo.
   Um limiar de cobertura (o trecho precisa conter pelo menos metade do peso IDF dos termos da busca)
@@ -360,7 +363,8 @@ rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
 - **Dados sintéticos.** Os materiais citados no enunciado (fixtures, documentação da API mock,
   políticas) não foram recebidos. Pedidos, clientes e políticas foram criados a partir do exemplo do
   enunciado e podem ser trocados em `api/data/` e `api/knowledge/`.
-- **Só Markdown e TXT.** A base de conhecimento não lê PDF.
+- **PDF só com texto.** PDFs escaneados (imagem) não são lidos, porque não há OCR. Tabelas e colunas
+  podem sair fora de ordem na extração. A divisão por página não respeita os temas do documento.
 - **Busca léxica.** BM25 não entende sinônimos ("estorno" não encontra "reembolso"), e o stemming é
   heurístico. Um `##` dentro de bloco de código quebraria o chunk.
 - **Citações = tudo que a busca retornou no turno**, não só os trechos que o modelo usou na resposta.
