@@ -471,3 +471,10 @@ e2e.
   OpenTelemetry.
 
 ## Uso de IA
+
+Desenvolvido com o **Claude Code** como par de programação. A IA escreveu a maior parte do código,
+dos testes e da documentação. As decisões, a revisão de cada etapa e os commits foram meus. Um hook
+impede a IA de commitar, e o `CLAUDE.md` guarda o contexto e as regras de trabalho.
+
+A declaração completa está em [`AI_USAGE.md`](AI_USAGE.md): como o trabalho foi organizado, que
+decisões foram minhas, o que as revisões automáticas acharam e o que eu peguei e corrigi da IA.
