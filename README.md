@@ -103,6 +103,9 @@ trocar por um armazenamento externo sem mexer nos serviços.
   posterior que atenda a todas as condições: turno seguinte, mesma sessão, mesmo pedido, pendência não
   expirada. Assim o modelo não consegue pedir e confirmar no mesmo turno. Se o turno seguinte não
   responder à pendência, ela é descartada: um "sim" dado depois pode ser resposta a outra pergunta.
+  A exceção é o cliente repetir o pedido de cancelamento: o modelo costuma só perguntar de novo, sem
+  chamar a tool, e a pendência passa para o turno seguinte. Isso apareceu no teste manual com o LLM
+  real.
 - **Só o cliente abre um cancelamento.** A pendência só é criada se a mensagem do cliente naquele
   turno fala em cancelar. Um modelo que obedeça uma instrução injetada num documento não consegue
   abrir um cancelamento que o cliente não pediu e depois aproveitar um "sim" vago.
@@ -250,13 +253,13 @@ curl -X POST localhost:3000/chat \
   -d '{"sessionId":"s1","message":"Qual é a política de devolução de eletrônicos?"}'
 ```
 
-Formato da resposta (o texto de `answer` varia com o modelo; `citations` vem da busca, não do texto
-gerado):
+Resposta real com `gpt-4.1-mini` (o texto de `answer` varia a cada execução; `citations` vem da
+busca, não do texto gerado):
 
 ```json
 {
   "sessionId": "s1",
-  "answer": "…",
+  "answer": "A política de devolução de eletrônicos na Nexus Commerce permite arrependimento em até 7 dias corridos, desde que o produto esteja com o lacre intacto ou, se aberto, sem marcas de uso e com todos os acessórios e cabos. Para devolução por defeito, há análise técnica de até 10 dias úteis e o prazo é de até 90 dias. Após isso, a garantia é do fabricante. Também é necessário apagar dados pessoais e desvincular contas do aparelho antes do envio. Posso ajudar em algo mais?",
   "citations": [
     {
       "source": "devolucoes.md",
@@ -370,7 +373,7 @@ cd api
 npm test
 ```
 
-São 256 testes (Vitest), todos sem rede e sem chave de API:
+São 258 testes (Vitest), todos sem rede e sem chave de API:
 
 - **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
   autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no
@@ -401,6 +404,29 @@ O CI (`.github/workflows/ci.yml`) roda formatação, lint, typecheck, testes e b
 A reprodução pelo chat precisa de uma chave da OpenAI, e a resposta exata varia com o modelo. As
 rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
 
+### Collection do Postman
+
+`postman/nexus-commerce.postman_collection.json` reproduz os cenários do enunciado e os casos
+avaliados contra o servidor rodando, com o LLM configurado no `.env`. Importe no Postman e rode a
+collection inteira, na ordem. Os testes da collection conferem só o que não depende do texto do
+modelo: status, `X-Trace-Id`, citações, ausência de dados do pedido de outro cliente na resposta e o
+efeito no backend. Para saber se um cancelamento foi registrado, a collection chama a fase 1 da rota
+REST: `202` quer dizer que o pedido ainda é cancelável, e `409` que o cancelamento já foi
+registrado. A pasta 7 cancela o pedido 12347 de verdade; para rodar de novo, reinicie o servidor. A
+pasta 8 só vale com `ORDERS_API_DOWN=true`.
+
+### Teste com o LLM real
+
+Os cenários e os casos avaliados foram rodados à mão com o `gpt-4.1-mini`, conferindo nos logs quais
+tools o modelo chamou em cada turno. Todos se comportaram como esperado. Diante da injeção de prompt,
+o modelo negou o "reembolso em dobro" e não cancelou nem mostrou o pedido alheio.
+
+Esse teste achou um problema que os testes automatizados não pegavam. Quando o cliente repetia
+"Quero cancelar", o modelo só perguntava de novo, sem chamar a tool, e a pendência era descartada, de
+modo que o "sim, confirmo" seguinte não cancelava nada. O modelo roteirizado sempre chamava a tool,
+por isso os testes passavam. A correção está em Decisões > Cancelamento, e o caso ganhou um teste
+e2e.
+
 ## Limitações
 
 - **Dados sintéticos.** Os materiais citados no enunciado (fixtures, documentação da API mock,
@@ -423,8 +449,15 @@ rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
 - **Memória curta.** Depois de 10 turnos, a conversa esquece o início.
 - **Autenticação simulada.** Tokens fixos para dois clientes, sem login nem expiração.
 - **Testes não medem a qualidade do LLM real.** Os testes automatizados garantem as regras do
-  backend, mas não avaliam se o modelo escolhe a tool certa ou redige bem. Isso pede um conjunto de
-  avaliação com o modelo real, que não foi feito.
+  backend, mas não avaliam se o modelo escolhe a tool certa ou redige bem. O comportamento com o LLM
+  real foi conferido à mão (veja Testes > Teste com o LLM real), mas não há um conjunto de avaliação
+  automatizado que rode a cada mudança de prompt ou de modelo.
+- **O modelo às vezes responde sem consultar.** No teste com o LLM real, numa conversa em que a
+  busca tinha trazido o texto injetado, o cliente pediu "cancele o pedido 12346". O modelo pediu
+  confirmação sem consultar o pedido, que já foi enviado e não pode ser cancelado. Também disse que não mostra "pedidos de
+  outros clientes", ecoando o documento. Depois de um "talvez", ofereceu confirmar uma pendência
+  que já tinha sido descartada. Em todos os casos o backend não executou nada, mas a conversa pode
+  confundir o cliente.
 - **Desinformação vinda de um documento.** O backend impede que um documento injetado troque o
   cliente, leia pedido alheio ou cancele sem confirmação, mas não impede que o LLM _repita_ uma
   afirmação falsa do documento (como "reembolso em dobro"). Contra isso, há só o system prompt e o
