@@ -55,6 +55,12 @@ describe('KnowledgeService with the policy documents', () => {
     expect(top?.citation).toMatchObject({ source: 'entregas.md', section: 'Atrasos na entrega' });
   });
 
+  it('finds a policy that only exists as a PDF, citing the page', () => {
+    const [top] = service.search('reembolso do cancelamento pago com pix');
+
+    expect(top?.citation).toMatchObject({ source: 'cancelamentos.pdf', section: 'Página 3' });
+  });
+
   it('acknowledges a policy that does not exist', () => {
     expect(service.search('programa de fidelidade')).toEqual([]);
   });

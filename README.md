@@ -15,7 +15,8 @@ o pedido de outro cliente é tratado como inexistente, o cancelamento exige uma 
 posterior e as citações vêm do resultado da busca, não do texto gerado.
 
 Pedidos e políticas são dados sintéticos (`api/data/orders.json` e `api/knowledge/`), fáceis de
-trocar pelos materiais oficiais.
+trocar pelos materiais oficiais. As políticas estão em Markdown, menos `cancelamentos.pdf`, que está
+em PDF para exercitar esse formato.
 
 ## Arquitetura
 
