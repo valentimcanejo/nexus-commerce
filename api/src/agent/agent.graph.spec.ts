@@ -1,6 +1,7 @@
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { type StructuredToolInterface, tool } from '@langchain/core/tools';
-import { describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Chunk } from '../knowledge/chunker.js';
 import { KnowledgeService } from '../knowledge/knowledge.service.js';
@@ -117,6 +118,23 @@ describe('buildAgentGraph', () => {
     const result = toolResult(model);
     expect(result).toMatchObject({ ok: false, error: 'tool_error' });
     expect(JSON.stringify(result)).not.toContain('database exploded');
+  });
+
+  it('logs the cause of an unexpected tool failure, which the model never sees', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const model = new ScriptedChatModel([
+      callTool('get_order', { orderId: '12345' }),
+      new AIMessage('Tive um problema ao consultar o pedido.'),
+    ]);
+
+    await run(model, [brokenTool]);
+
+    expect(warn).toHaveBeenCalledWith('tool call failed', {
+      tool: 'get_order',
+      error: 'tool_error',
+      cause: 'database exploded',
+    });
+    warn.mockRestore();
   });
 
   it('turns a provider outage into LlmUnavailableError, keeping the original as cause', async () => {

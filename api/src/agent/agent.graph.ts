@@ -1,6 +1,7 @@
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, SystemMessage, ToolMessage, type ToolCall } from '@langchain/core/messages';
 import { type StructuredToolInterface, ToolInputParsingException } from '@langchain/core/tools';
+import { Logger } from '@nestjs/common';
 import { Annotation, END, MessagesAnnotation, START, StateGraph } from '@langchain/langgraph';
 import type { Citation } from '../knowledge/knowledge.service.js';
 import { isTransientLlmError, LlmUnavailableError } from '../llm/llm.errors.js';
@@ -17,6 +18,8 @@ const AgentState = Annotation.Root({
 });
 
 type AgentStateType = typeof AgentState.State;
+
+const logger = new Logger('Agent');
 
 export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInterface[]) {
   if (!model.bindTools) {
@@ -71,6 +74,7 @@ async function runToolCall(
 ): Promise<ToolMessage> {
   const tool = toolsByName.get(call.name);
   if (!tool) {
+    logger.warn('tool call failed', { tool: call.name, error: 'unknown_tool' });
     return failureMessage(call, 'unknown_tool', `There is no tool named "${call.name}".`);
   }
   try {
@@ -79,12 +83,19 @@ async function runToolCall(
   } catch (error) {
     // Failures go back to the model as data, so it can explain them instead of the turn crashing.
     if (error instanceof ToolInputParsingException) {
+      logger.warn('tool call failed', { tool: call.name, error: 'invalid_arguments' });
       return failureMessage(
         call,
         'invalid_arguments',
         'The tool arguments do not match its schema.',
       );
     }
+    // The model only gets a generic message, so the log is the only place the cause shows up.
+    logger.warn('tool call failed', {
+      tool: call.name,
+      error: 'tool_error',
+      cause: error instanceof Error ? error.message : String(error),
+    });
     return failureMessage(call, 'tool_error', 'The tool failed unexpectedly.');
   }
 }

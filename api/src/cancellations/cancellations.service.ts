@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { canCancel } from '../orders/order.js';
 import { OrdersService } from '../orders/orders.service.js';
 import {
@@ -26,6 +26,8 @@ export interface CancellationContext {
 
 @Injectable()
 export class CancellationsService {
+  private readonly logger = new Logger('Cancellations');
+
   constructor(
     private readonly ordersService: OrdersService,
     @Inject(CANCELLATION_STORE) private readonly store: CancellationStore,
@@ -71,6 +73,11 @@ export class CancellationsService {
     const record = { customerId: context.customerId, orderId, requestedAt: new Date() };
     await this.store.saveRecord(record);
     await this.store.deletePending(context.customerId, context.sessionId);
+    this.logger.log('cancellation registered', {
+      orderId,
+      customerId: context.customerId,
+      sessionId: context.sessionId,
+    });
     return record;
   }
 

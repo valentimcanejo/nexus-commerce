@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { AIMessage, type BaseMessage, HumanMessage } from '@langchain/core/messages';
-import { Inject, Injectable } from '@nestjs/common';
+import { AIMessage, type BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type CancellationContext,
   CancellationsService,
@@ -44,6 +44,8 @@ export class IncompleteTurnError extends Error {
 
 @Injectable()
 export class AgentService {
+  private readonly logger = new Logger('Agent');
+
   constructor(
     @Inject(CHAT_MODEL) private readonly model: BaseChatModel,
     private readonly ordersService: OrdersService,
@@ -60,6 +62,12 @@ export class AgentService {
     const graph = buildAgentGraph(this.model, this.createTools(context, input.message));
     let messages = [...input.history, new HumanMessage(input.message)];
     let citations: Citation[] = [];
+    const startedAt = performance.now();
+    const summary = () => ({
+      sessionId: input.sessionId,
+      durationMs: Math.round(performance.now() - startedAt),
+      tools: toolOutcomes(messages.slice(input.history.length)),
+    });
     try {
       // Streamed step by step so the state reached before a failure is not lost.
       const steps = await graph.stream(
@@ -69,12 +77,17 @@ export class AgentService {
       for await (const state of steps) {
         ({ messages, citations } = state);
       }
+      this.logger.log('turn completed', summary());
       return {
         answer: messages.at(-1)?.text ?? '',
         citations: uniqueCitations(citations),
         newMessages: messages.slice(input.history.length),
       };
     } catch (error) {
+      this.logger.warn('turn failed', {
+        ...summary(),
+        reason: error instanceof Error ? error.name : 'unknown',
+      });
       const completed = withoutUnansweredToolCalls(messages.slice(input.history.length));
       throw new IncompleteTurnError(completed, { cause: error });
     } finally {
@@ -103,6 +116,22 @@ function uniqueCitations(citations: Citation[]): Citation[] {
     seen.add(key);
     return true;
   });
+}
+
+// Only the tool name and the error code: results carry order data that does not belong in logs.
+function toolOutcomes(messages: BaseMessage[]) {
+  return messages
+    .filter((message) => message instanceof ToolMessage)
+    .map((message) => ({ tool: message.name, error: toolErrorCode(message.text) }));
+}
+
+function toolErrorCode(content: string): string | undefined {
+  try {
+    const result = JSON.parse(content) as { ok?: boolean; error?: unknown };
+    return result.ok === false && typeof result.error === 'string' ? result.error : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 // A model message asking for tools must be followed by their results, or the provider rejects
