@@ -13,7 +13,7 @@ import {
   NoPendingCancellationError,
   OrderNotCancellableError,
 } from './cancellations.errors.js';
-import { isExplicitConfirmation } from './confirmation.js';
+import { isExplicitConfirmation, mentionsCancellation } from './confirmation.js';
 
 const PENDING_TTL_MS = 5 * 60 * 1000;
 
@@ -86,12 +86,17 @@ export class CancellationsService {
   }
 
   // Called when a chat turn ends. A pending request is answerable only in the turn right after
-  // it was created: a "sim" given turns later may be answering a different question.
-  async discardUnanswered(context: CancellationContext): Promise<void> {
+  // it was created: a "sim" given turns later may be answering a different question. If the
+  // customer asked to cancel again in this turn, the model may just repeat its question without
+  // calling the tool, so the request carries over: the next "sim" still answers a cancellation.
+  async discardUnanswered(context: CancellationContext, rawMessage: string): Promise<void> {
     const pending = await this.store.findPending(context.customerId, context.sessionId);
-    if (pending && pending.turnId !== context.turnId) {
-      await this.store.deletePending(context.customerId, context.sessionId);
+    if (!pending || pending.turnId === context.turnId) return;
+    if (mentionsCancellation(rawMessage)) {
+      await this.store.savePending({ ...pending, turnId: context.turnId });
+      return;
     }
+    await this.store.deletePending(context.customerId, context.sessionId);
   }
 
   private async assertCancellable(customerId: string, orderId: string): Promise<void> {

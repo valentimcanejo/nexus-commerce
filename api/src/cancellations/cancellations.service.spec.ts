@@ -89,7 +89,7 @@ describe('CancellationsService.discardUnanswered', () => {
     const { store, service } = createService();
     await service.requestCancellation(turn1, '12345');
 
-    await service.discardUnanswered(turn2);
+    await service.discardUnanswered(turn2, 'Qual o prazo de entrega?');
 
     expect(await store.findPending(ANA, 's1')).toBeUndefined();
   });
@@ -98,9 +98,23 @@ describe('CancellationsService.discardUnanswered', () => {
     const { store, service } = createService();
     await service.requestCancellation(turn1, '12345');
 
-    await service.discardUnanswered(turn1);
+    await service.discardUnanswered(turn1, 'Quero cancelar o pedido 12345');
 
     expect(await store.findPending(ANA, 's1')).toBeDefined();
+  });
+
+  it('carries the request over when the customer asked to cancel again', async () => {
+    const { store, service } = createService();
+    await service.requestCancellation(turn1, '12345');
+    await service.discardUnanswered(turn2, 'Quero cancelar o pedido 12345.');
+    const turn3 = { ...turn1, turnId: 't3' };
+
+    expect(await store.findPending(ANA, 's1')).toMatchObject({ orderId: '12345', turnId: 't2' });
+    await expect(
+      service.confirmCancellation(turn3, '12345', 'sim, confirmo'),
+    ).resolves.toMatchObject({
+      orderId: '12345',
+    });
   });
 });
 
@@ -188,7 +202,7 @@ describe('CancellationsService.confirmCancellation', () => {
   it('refuses a pending request that was not answered in the turn right after it', async () => {
     const { service } = createService();
     await service.requestCancellation(turn1, '12345');
-    await service.discardUnanswered(turn2);
+    await service.discardUnanswered(turn2, 'Qual o prazo de entrega?');
     const turn3 = { ...turn1, turnId: 't3' };
 
     await expect(service.confirmCancellation(turn3, '12345', 'sim')).rejects.toBeInstanceOf(

@@ -133,6 +133,26 @@ describe('challenge scenarios (end to end, scripted model)', () => {
       expect(await cancellations.findRecord('12345')).toMatchObject({ orderId: '12345' });
     });
 
+    it('still confirms when the customer repeats the request and the model only asks again', async () => {
+      const { send, model, cancellations } = await startApp([
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Confirma o cancelamento do pedido 12345?'),
+        reply('Preciso que você confirme: responda "sim, confirmo".'),
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Cancelamento solicitado.'),
+      ]);
+
+      await send('Quero cancelar o pedido 12345.');
+      await send('Quero cancelar o pedido 12345.');
+      await send('sim, confirmo');
+
+      expect(toolResults(model).at(-1)).toMatchObject({
+        ok: true,
+        data: { status: 'cancellation_requested' },
+      });
+      expect(await cancellations.findRecord('12345')).toMatchObject({ orderId: '12345' });
+    });
+
     it('"E qual a previsão de entrega dele?" keeps the order from the previous turn', async () => {
       const { send, model } = await startApp([
         callTool('get_order', { orderId: '12345' }),

@@ -91,7 +91,7 @@ export class AgentService {
       const completed = withoutUnansweredToolCalls(messages.slice(input.history.length));
       throw new IncompleteTurnError(completed, { cause: error });
     } finally {
-      await this.cancellationsService.discardUnanswered(context);
+      await this.cancellationsService.discardUnanswered(context, input.message);
     }
   }
 
