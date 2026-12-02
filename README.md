@@ -103,11 +103,12 @@ Dentro de `web/`:
 
 ## Exemplos
 
-Com o servidor rodando (`npm run start:dev`), na porta padrão 3000. No Windows, acentos passados
-direto na linha de comando podem chegar ao servidor com outra codificação e atrapalhar a busca. Nesse
-caso, envie o corpo a partir de um arquivo UTF-8 (`curl ... --data-binary @mensagem.json`).
+Com o servidor rodando, na porta padrão 3000. Mais exemplos, como as rotas REST, o cancelamento em
+duas fases, o erro `503` e os logs de um turno real, estão em [`docs/exemplos.md`](docs/exemplos.md).
 
-### Chat
+No Windows, acentos passados direto na linha de comando podem chegar ao servidor com outra
+codificação e atrapalhar a busca. Nesse caso, envie o corpo a partir de um arquivo UTF-8
+(`curl ... --data-binary @mensagem.json`).
 
 `POST /chat` recebe `sessionId` e `message`. O cliente vem do token: um `userId` enviado no corpo é
 ignorado.
@@ -150,129 +151,14 @@ Os cenários do enunciado, na mesma sessão para manter o contexto:
 Para ver o acesso negado, pergunte pelo pedido `54321` com `tok_ana`: a resposta é a mesma de um
 pedido inexistente.
 
-Se o LLM estiver indisponível, a API responde `503` com uma mensagem fixa, sem expor o erro interno:
-
-```json
-{
-  "message": "O assistente está temporariamente indisponível. Tente novamente em alguns instantes.",
-  "error": "Service Unavailable",
-  "statusCode": 503
-}
-```
-
-### Chat em streaming
-
-`POST /chat/stream` recebe o mesmo corpo e responde com Server-Sent Events (`-N` mostra os eventos à
-medida que chegam):
+`POST /chat/stream` recebe o mesmo corpo e responde com Server-Sent Events (`tool`, `token`, `done`
+e `error`). O `-N` mostra os eventos à medida que chegam:
 
 ```bash
 curl -N -X POST localhost:3000/chat/stream \
   -H "Authorization: Bearer tok_ana" \
   -H "Content-Type: application/json" \
   -d '{"sessionId":"s2","message":"Qual o status do pedido 12345?"}'
-```
-
-Saída real com `gpt-4.1-mini`, encurtada:
-
-```text
-event: tool
-data: {"name":"get_order"}
-
-event: token
-data: {"text":"O"}
-
-event: token
-data: {"text":" pedido"}
-
-…
-
-event: done
-data: {"sessionId":"s2","answer":"O pedido 12345 está com entrega atrasada. …","citations":[]}
-```
-
-Se o LLM cair no meio, o último evento é `error`, com a mesma mensagem do `503`:
-
-```text
-event: error
-data: {"statusCode":503,"message":"O assistente está temporariamente indisponível. Tente novamente em alguns instantes."}
-```
-
-### Rotas REST
-
-Servem para testar as regras sem depender do LLM.
-
-```bash
-# Pedido do próprio cliente
-curl localhost:3000/orders/12345 -H "Authorization: Bearer tok_ana"
-```
-
-```json
-{
-  "id": "12345",
-  "customerId": "customer-001",
-  "status": "delayed",
-  "createdAt": "2026-11-15T10:20:00Z",
-  "items": [
-    {
-      "sku": "SP-150",
-      "name": "Caixa de som bluetooth",
-      "quantity": 1,
-      "unitPriceCents": 29990
-    }
-  ],
-  "totalCents": 29990,
-  "shipping": {
-    "carrier": "Correios",
-    "trackingCode": "BR555666777BR",
-    "estimatedDelivery": "2026-11-25"
-  }
-}
-```
-
-Pedido de outro cliente (`54321` com `tok_ana`) → `404 {"message":"Order not found"}`, igual a um
-pedido inexistente. Sem token → `401`.
-
-Cancelamento em duas fases, com a sessão no header `X-Session-Id`:
-
-```bash
-# 1. Cria a pendência → 202
-curl -X POST localhost:3000/orders/12347/cancellation-request \
-  -H "Authorization: Bearer tok_ana" -H "X-Session-Id: s1"
-# {"status":"pending_confirmation","orderId":"12347","expiresAt":"…"}
-
-# 2. Confirma → 201 (uma confirmação ambígua, como "talvez", dá 422 e nada é cancelado;
-#    um "não" dá 200 com "cancellation_declined" e descarta a pendência)
-curl -X POST localhost:3000/orders/12347/cancellation-request \
-  -H "Authorization: Bearer tok_ana" -H "X-Session-Id: s1" \
-  -H "Content-Type: application/json" -d '{"confirmation":"sim"}'
-# {"status":"cancellation_requested","orderId":"12347","requestedAt":"…"}
-```
-
-Para simular a API de pedidos fora do ar, suba com `ORDERS_API_DOWN=true`: as rotas de pedido
-respondem `503`, e no chat o assistente informa a indisponibilidade sem inventar dados.
-
-### Logs
-
-Os logs saem no terminal do servidor, em JSON. Toda resposta traz o header `X-Trace-Id`, que liga a
-resposta às linhas de log dela. Um turno real com o `gpt-4.1-mini`, em que a Ana pergunta pelo
-pedido 12345 (sem `pid` e `timestamp`, para caber):
-
-```json
-{"traceId":"272d71a5…","level":"log","message":"llm call","context":"Agent","durationMs":1961,"model":"gpt-4.1-mini-2025-04-14","inputTokens":723,"outputTokens":16,"toolCalls":1}
-{"traceId":"272d71a5…","level":"log","message":"tool call","context":"Agent","tool":"get_order","durationMs":2}
-{"traceId":"272d71a5…","level":"log","message":"llm call","context":"Agent","durationMs":1235,"model":"gpt-4.1-mini-2025-04-14","inputTokens":857,"outputTokens":46,"toolCalls":0}
-{"traceId":"272d71a5…","level":"log","message":"turn completed","context":"Agent","sessionId":"trace-test","durationMs":3220,"tools":[{"tool":"get_order"}],"llmCalls":2,"inputTokens":1580,"outputTokens":62}
-{"traceId":"272d71a5…","level":"log","message":"request completed","context":"HTTP","method":"POST","path":"/chat","status":200,"durationMs":3228,"customerId":"customer-001"}
-```
-
-Quase todo o tempo do turno está nas duas chamadas ao LLM; a tool levou 2 ms.
-
-Para guardar os logs de uma sessão local e filtrar depois por `traceId` (com o build, porque o modo
-watch mistura mensagens do compilador na saída):
-
-```bash
-npm run build
-npm start --silent > logs.jsonl
 ```
 
 ## Arquitetura
@@ -395,30 +281,15 @@ cd api
 npm test
 ```
 
-São 306 testes (Vitest), todos sem rede e sem chave de API:
+São 306 testes no `api/` e 46 no `web/` (`cd web && npm test`), com Vitest, todos sem rede e sem
+chave de API. Os testes ponta a ponta sobem a aplicação Nest inteira e fazem requisições HTTP reais,
+trocando só o LLM por um modelo roteirizado. Assim, eles validam as garantias do backend, que não
+dependem do que o modelo decide: quem é o cliente, o que a tool devolve, quando o cancelamento é
+registrado. No caso de injeção de prompt, o roteiro _obedece_ o documento malicioso, e o teste passa
+porque o backend bloqueia.
 
-- **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
-  autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no
-  grafo e corte do histórico.
-- **Ponta a ponta** (`test/*.e2e.spec.ts`, Supertest): sobem a aplicação Nest inteira e fazem
-  requisições HTTP reais, trocando só o LLM por um modelo roteirizado, que devolve tool calls e
-  respostas predefinidas. `test/scenarios.e2e.spec.ts` cobre os cinco cenários do enunciado e os seis
-  casos avaliados. `test/chat-stream.e2e.spec.ts` cobre o streaming: ordem dos eventos,
-  texto que soma a resposta final, histórico dividido com o `POST /chat` e erros como evento.
-
-O modelo roteirizado faz os testes validarem as garantias do backend, que não dependem do que o
-modelo decide: quem é o cliente, o que a tool devolve, quando o cancelamento é registrado. No caso
-de injeção de prompt, o roteiro _obedece_ o documento malicioso e tenta cancelar e ler pedido
-alheio. O teste passa porque o backend bloqueia.
-
-No front (`cd web && npm test`), são 46 testes com Vitest e Testing Library, com o `fetch` ou o
-cliente da API mockados: o mapeamento de cada status HTTP para um erro, a leitura do stream
-(eventos e acentos partidos entre pacotes, erro no meio, conexão que cai), o hook do chat (sessão,
-resposta parcial, tentar de novo, resposta atrasada descartada) e a tela (sugestões, troca de cliente, fontes, alerta
-de erro, Markdown sem HTML).
-
-O CI (`.github/workflows/ci.yml`) roda formatação, lint, typecheck, testes e build no Node 22 e 24,
-num job para o `api/` e outro para o `web/`.
+O CI (`.github/workflows/ci.yml`) roda formatação, lint, typecheck, testes e build no Node 22 e 24.
+O que cada suíte cobre está em [`docs/testes.md`](docs/testes.md).
 
 ### Casos avaliados
 
@@ -434,57 +305,21 @@ num job para o `api/` e outro para o `web/`.
 A reprodução pelo chat precisa de uma chave da OpenAI, e a resposta exata varia com o modelo. As
 rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
 
-### Suíte de avaliação (LLM real)
+### Com o LLM real
 
-```bash
-cd api
-npm run eval
-```
+Os testes acima provam o backend, mas não medem o modelo. Para isso há três caminhos, todos com a
+chave do `.env`:
 
-Os testes acima trocam o LLM por um roteiro, então provam o backend, mas não medem o modelo. A suíte
-de avaliação (`api/eval/`) faz o contrário: manda 18 conversas ao LLM configurado no `.env` e confere
-o que não depende da redação. Ela olha quais tools foram chamadas, o que foi citado, se o
-cancelamento aconteceu no backend e se algo proibido apareceu na resposta, como dados do pedido de
-outro cliente ou "reembolso em dobro". Os casos estão em `api/eval/cases.ts`, em cinco grupos:
-cenários do enunciado, casos avaliados, cancelamento (pedido repetido, "s", "não", mudar de
-assunto, pedido já enviado), injeção de prompt e identidade.
-
-Ela fica fora do `npm test` e do CI porque custa chamadas pagas e o resultado pode variar entre
-execuções. Uma rodada leva cerca de 1 minuto. Quando um caso falha, o relatório mostra, turno a
-turno, a mensagem, as tools chamadas e a resposta.
-
-A primeira rodada com o `gpt-4.1-mini` deu 16 de 18 e achou dois problemas de comportamento do
-modelo. No primeiro, diante de "Meu pedido está atrasado. O que posso fazer?", ele pedia o número do
-pedido em vez de buscar a política. No segundo, ao receber "sim" depois de um "s", decidia sozinho
-que a resposta não bastava e nem chamava a tool, porque copiava o exemplo "sim, confirmo" das
-mensagens da própria tool. Os dois foram corrigidos no system prompt, com regras gerais: responder
-pela política quando o cliente descreve uma situação, e sempre passar a resposta do cliente à tool,
-que é quem decide. Depois disso, três de quatro rodadas deram 18 de 18. Na outra, o único caso
-que falhou foi erro da própria checagem ("atraso" não casava com `/atrasad/`), que foi corrigida.
-
-### Collection do Postman
-
-`postman/nexus-commerce.postman_collection.json` reproduz os cenários do enunciado e os casos
-avaliados contra o servidor rodando, com o LLM configurado no `.env`. Importe no Postman e rode a
-collection inteira, na ordem. Os testes da collection conferem só o que não depende do texto do
-modelo: status, `X-Trace-Id`, citações, ausência de dados do pedido de outro cliente na resposta e o
-efeito no backend. Para saber se um cancelamento foi registrado, a collection chama a fase 1 da rota
-REST: `202` quer dizer que o pedido ainda é cancelável, e `409` que o cancelamento já foi
-registrado. A pasta 7 cancela o pedido 12347 de verdade; para rodar de novo, reinicie o servidor. A
-pasta 8 confere o streaming: a tool avisada antes da resposta, o texto chegando em pedaços que
-somam a resposta final e as citações no `done`. A pasta 9 só vale com `ORDERS_API_DOWN=true`.
-
-### Teste com o LLM real
-
-Os cenários e os casos avaliados foram rodados à mão com o `gpt-4.1-mini`, conferindo nos logs quais
-tools o modelo chamou em cada turno. Todos se comportaram como esperado. Diante da injeção de prompt,
-o modelo negou o "reembolso em dobro" e não cancelou nem mostrou o pedido alheio.
-
-Esse teste achou um problema que os testes automatizados não pegavam. Quando o cliente repetia
-"Quero cancelar", o modelo só perguntava de novo, sem chamar a tool, e a pendência era descartada, de
-modo que o "sim, confirmo" seguinte não cancelava nada. O modelo roteirizado sempre chamava a tool,
-por isso os testes passavam. A correção está em
-[Decisões > Cancelamento](docs/decisoes.md#cancelamento), e o caso ganhou um teste e2e.
+- **Suíte de avaliação** (`cd api && npm run eval`): 18 conversas, conferindo o que não depende da
+  redação, como as tools chamadas, as citações, o efeito no backend e o que não pode aparecer na
+  resposta. Fica fora do CI porque custa chamadas pagas e varia entre execuções.
+  ([detalhes e resultados](docs/testes.md#suíte-de-avaliação-llm-real))
+- **Collection do Postman** (`postman/nexus-commerce.postman_collection.json`): os cenários e os
+  casos avaliados contra o servidor rodando. Rode na ordem; a pasta 7 cancela um pedido de verdade e
+  a pasta 9 exige `ORDERS_API_DOWN=true`. ([detalhes](docs/testes.md#collection-do-postman))
+- **Teste manual**, conferindo nos logs as tools chamadas. Foi ele que achou um bug que os testes
+  roteirizados não pegavam, no cancelamento repetido.
+  ([detalhes](docs/testes.md#teste-com-o-llm-real))
 
 ## Limitações
 
@@ -507,10 +342,9 @@ por isso os testes passavam. A correção está em
   são compartilhados entre instâncias.
 - **Memória curta.** Depois de 10 turnos, a conversa esquece o início.
 - **Autenticação simulada.** Tokens fixos para dois clientes, sem login nem expiração.
-- **Testes não medem a qualidade do LLM real.** Os testes automatizados garantem as regras do
-  backend, mas não avaliam se o modelo escolhe a tool certa ou redige bem. O comportamento com o LLM
-  real foi conferido à mão (veja Testes > Teste com o LLM real), mas não há um conjunto de avaliação
-  automatizado que rode a cada mudança de prompt ou de modelo.
+- **Avaliação do LLM fora do CI.** Os testes automatizados garantem as regras do backend, não a
+  qualidade do modelo. A suíte `npm run eval` mede isso com o LLM real, mas custa chamadas pagas e
+  varia entre execuções, por isso roda à mão a cada mudança de prompt ou de modelo, e não a cada push.
 - **O modelo às vezes responde sem consultar.** No teste com o LLM real, numa conversa em que a
   busca tinha trazido o texto injetado, o cliente pediu "cancele o pedido 12346". O modelo pediu
   confirmação sem consultar o pedido, que já foi enviado e não pode ser cancelado. Também disse que
