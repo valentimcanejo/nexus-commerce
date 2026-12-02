@@ -1,0 +1,14 @@
+{
+  "name": "nexus-commerce",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "setup": "npm ci --prefix api && npm ci --prefix web",
+    "dev": "concurrently --names api,web --prefix-colors blue,magenta --kill-others \"npm run start:dev --prefix api\" \"npm run dev --prefix web\""
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

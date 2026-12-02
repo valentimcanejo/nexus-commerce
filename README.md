@@ -262,23 +262,24 @@ Requisitos: Node.js 22 ou superior e npm.
 
 ```bash
 git clone https://github.com/valentimcanejo/nexus-commerce.git
-cd nexus-commerce/api
+cd nexus-commerce
 npm ci
-cp .env.example .env
+npm run setup
+cp api/.env.example api/.env
 ```
 
-Depois, preencha `OPENAI_API_KEY` no `.env`. Sem chave, troque para `LLM_PROVIDER=fake` no `.env` e
-use o modo demo (veja Decisões > Provedor de LLM).
+Depois, preencha `OPENAI_API_KEY` no `api/.env`. Sem chave, troque para `LLM_PROVIDER=fake` no
+`api/.env` e use o modo demo (veja Decisões > Provedor de LLM).
 
-Para o front, em outro terminal:
+Para subir o backend e o front juntos, na raiz:
 
 ```bash
-cd nexus-commerce/web
-npm ci
 npm run dev
 ```
 
-Com o backend rodando (`npm run start:dev` em `api/`), abra `http://localhost:5173`.
+Abra `http://localhost:5173`. A saída dos dois aparece no mesmo terminal, com os prefixos `[api]` e
+`[web]`. Ctrl+C encerra os dois, e se um deles cair o outro também é encerrado. Para rodar só um
+lado, use os comandos de cada pasta (veja Comandos).
 
 ## Configuração
 
@@ -302,6 +303,13 @@ Autenticação simulada: tokens Bearer fixos.
 | `tok_bruno` | Bruno (`customer-002`) | 54321                      |
 
 ## Comandos
+
+Na raiz:
+
+| Comando         | O que faz                                                   |
+| --------------- | ----------------------------------------------------------- |
+| `npm run setup` | Instala as dependências de `api/` e `web/` (`npm ci`).      |
+| `npm run dev`   | Sobe o backend (modo watch) e o front juntos, num terminal. |
 
 Dentro de `api/`:
 
