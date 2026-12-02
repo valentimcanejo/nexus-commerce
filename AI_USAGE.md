@@ -29,9 +29,9 @@ processo:
 
 - **Hooks do Claude Code** (`.claude/settings.json` e `.claude/hooks/`):
   - um hook bloqueia qualquer `git commit` ou `git push` vindo da IA, então só eu commito;
-  - outro roda o Prettier em todo arquivo que a IA edita dentro de `api/`.
+  - outro roda o Prettier em todo arquivo que a IA edita dentro de `api/` ou `web/`.
 - **CI no GitHub Actions**: formatação, lint, typecheck, testes e build no Node 22 e 24, a cada
-  push e PR.
+  push e PR, num job para o backend e outro para o front.
 
 ## Decisões que foram minhas
 
@@ -47,6 +47,11 @@ A IA propunha opções com prós e contras, e eu escolhia. Entre as decisões qu
 - Limite de passos do agente responde com uma mensagem fixa e status 200, em vez de erro.
 - Fazer os logs antes do teste com o LLM real, para enxergar quais tools o modelo chamava.
 - Documentar, em vez de esconder, que o modo demo mostra o texto injetado do documento malicioso.
+- Renderizar as respostas como Markdown no front, com uma biblioteca que não interpreta HTML.
+- Separar, no front, o "Código do atendimento" (a conversa) do "Código da resposta" (cada turno).
+  Notei que um código só, mudando a cada mensagem, confundia.
+- Escolher, entre os diferenciais opcionais, o tracing e a suíte de avaliação, e deixar para
+  depois a decisão de guardar os logs fora do terminal.
 
 ## Revisões automáticas
 
@@ -86,6 +91,25 @@ um documento, estão nas Limitações do README.
   confirmação. O modelo só pediu de novo, sem chamar a tool, a pendência foi descartada, e o "sim"
   seguinte já não cancelava. Ampliei a correção: uma resposta curta e ambígua (até três palavras,
   sem pergunta e sem "não") também mantém a pendência para o turno seguinte.
+- **Um "não" que acabava cancelando.** Ao revisar essa correção, apareceu outro caso, e pedi para
+  investigar e corrigir: se o cliente respondia "não", a pendência continuava valendo, e um "sim"
+  no turno seguinte cancelava o pedido. Agora uma negativa descarta a pendência na hora, com teste
+  e2e que falha sem a correção.
+
+## Testes com o LLM real
+
+A lição mais importante do projeto: os testes automatizados com modelo roteirizado provam que o
+backend segura mesmo se o LLM errar, mas não dizem o quanto o LLM real acerta. Neles, o roteiro
+sempre chama a tool certa. Todos os bugs de conversa acima passaram por mais de 250 desses testes
+e só apareceram com o modelo real, primeiro nos meus testes manuais (Postman e front).
+
+Por isso, fiz uma suíte de avaliação (`npm run eval`, em `api/eval/`) com 18 conversas contra o
+LLM real, incluindo casos difíceis. A primeira rodada deu 16 de 18 e achou mais dois problemas:
+diante de "Meu pedido está atrasado. O que posso fazer?", o modelo pedia o número do pedido em vez
+de buscar a política; e, ao receber "sim", às vezes decidia sozinho que não bastava e nem chamava
+a tool, porque copiava o exemplo "sim, confirmo" das mensagens da própria tool. Corrigi os dois no
+system prompt com regras gerais, e as rodadas seguintes deram 18 de 18. Numa delas, a falha foi da
+própria checagem, não do modelo: a suíte também precisa ser revisada.
 
 ## O que verifiquei
 
@@ -94,7 +118,11 @@ um documento, estão nas Limitações do README.
   roteirizado que, no caso da injeção de prompt, _obedece_ o documento malicioso para provar que o
   backend bloqueia.
 - Rodei os cenários do enunciado e os casos avaliados com o LLM real, pela collection do Postman em
-  `postman/`, conferindo nos logs quais tools o modelo chamou.
+  `postman/` e pelo front, conferindo nos logs quais tools o modelo chamou.
+- A suíte de avaliação roda os mesmos cenários e os casos difíceis contra o LLM real, com um
+  comando.
+- A IA conferiu cada etapa do front no navegador (pela extensão Claude in Chrome), com o backend em
+  modo demo, inclusive o alerta de erro com o backend desligado.
 
 ## Conteúdo gerado com IA
 
@@ -103,4 +131,5 @@ Além do código, a IA redigiu com a minha revisão:
 - os dados sintéticos (`api/data/orders.json`);
 - as políticas em `api/knowledge/`, incluindo a seção com injeção de prompt, que é proposital;
 - o system prompt;
+- o front (`web/`) e os casos da suíte de avaliação;
 - o README e esta declaração.
