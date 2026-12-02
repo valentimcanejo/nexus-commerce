@@ -3,6 +3,7 @@ import type { ChatDraft, ChatMessage } from '@/hooks/use-chat';
 import { CitationList } from './citation-list';
 import { MarkdownText } from './markdown-text';
 import { ShortCode } from './short-code';
+import { ToolTrail } from './tool-trail';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -10,23 +11,14 @@ interface MessageListProps {
   draft?: ChatDraft | null;
 }
 
-const TOOL_STATUS: Record<string, string> = {
-  get_order: 'Consultando o pedido…',
-  search_knowledge: 'Buscando nas políticas…',
-  request_cancellation: 'Verificando o cancelamento…',
-};
-
-function statusOf(draft: ChatDraft | null | undefined): string {
-  const tool = draft?.tools.at(-1);
-  return (tool && TOOL_STATUS[tool]) ?? 'Consultando…';
-}
+const LABEL = 'rounded-lg border border-border bg-card shadow-[0_1px_0_var(--border)]';
 
 export function MessageList({ messages, pending, draft }: MessageListProps) {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length, pending, draft?.text]);
+  }, [messages.length, pending, draft?.text, draft?.tools.length]);
 
   return (
     // Busy while an answer is written, so screen readers announce it once, whole.
@@ -35,36 +27,47 @@ export function MessageList({ messages, pending, draft }: MessageListProps) {
       aria-live="polite"
       aria-busy={pending}
       aria-label="Conversa"
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-8"
     >
       {messages.map((message) =>
         message.role === 'user' ? (
           <p
             key={message.id}
-            className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 whitespace-pre-wrap text-primary-foreground"
+            className="max-w-[85%] self-end rounded-lg rounded-br-sm bg-primary px-4 py-2.5 whitespace-pre-wrap text-primary-foreground"
           >
             {message.text}
           </p>
         ) : (
-          <div key={message.id} className="max-w-[65ch]">
-            <MarkdownText>{message.text}</MarkdownText>
-            <CitationList citations={message.citations} />
-            <div className="mt-2">
-              <ShortCode label="Código da resposta" id={message.traceId} />
+          <div key={message.id} className="flex max-w-[68ch] flex-col gap-3">
+            <ToolTrail tools={message.tools} />
+            <div className={LABEL}>
+              <div className="px-5 py-4">
+                <MarkdownText>{message.text}</MarkdownText>
+              </div>
+              {(message.citations.length > 0 || message.traceId) && (
+                <div className="perforation flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-5 py-3">
+                  <CitationList citations={message.citations} />
+                  <span className="ml-auto">
+                    <ShortCode label="Código da resposta" id={message.traceId} />
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         ),
       )}
-      {pending &&
-        (draft?.text ? (
-          <div className="max-w-[65ch]">
-            <MarkdownText>{draft.text}</MarkdownText>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground motion-safe:animate-pulse">
-            {statusOf(draft)}
-          </p>
-        ))}
+      {pending && (
+        <div className="flex max-w-[68ch] flex-col gap-3">
+          <ToolTrail tools={draft?.tools ?? []} running={!draft?.text} />
+          {draft?.text && (
+            <div className={LABEL}>
+              <div className="px-5 py-4">
+                <MarkdownText>{draft.text}</MarkdownText>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <div ref={endRef} />
     </div>
   );

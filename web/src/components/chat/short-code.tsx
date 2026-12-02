@@ -8,7 +8,7 @@ export function ShortCode({ label, id }: ShortCodeProps) {
   if (!id) return null;
 
   return (
-    <span className="text-xs text-muted-foreground" title={id}>
+    <span className="text-xs text-muted-foreground tabular-nums" title={id}>
       {label} {id.slice(0, 8)}
     </span>
   );

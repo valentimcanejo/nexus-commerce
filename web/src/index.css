@@ -1,13 +1,13 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/geist';
+@import '@fontsource-variable/archivo/wdth.css';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', sans-serif;
+  --font-sans: 'Archivo Variable', sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,30 +49,30 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.44 0.085 228);
-  --primary-foreground: oklch(0.985 0.005 228);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.62 0.09 228);
+  --background: #f1f3f0;
+  --foreground: #16181c;
+  --card: #ffffff;
+  --card-foreground: #16181c;
+  --popover: #ffffff;
+  --popover-foreground: #16181c;
+  --primary: #2944e6;
+  --primary-foreground: #ffffff;
+  --secondary: #e5e8e3;
+  --secondary-foreground: #16181c;
+  --muted: #e5e8e3;
+  --muted-foreground: #5a606a;
+  --accent: #e5e8e3;
+  --accent-foreground: #16181c;
+  --destructive: #c4302b;
+  --border: #d3d8d0;
+  --input: #c5cbc2;
+  --ring: #2944e6;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -127,4 +127,29 @@
   html {
     @apply font-sans;
   }
+}
+
+/* The perforation between an answer and its sources: two notches cut into the label edges. */
+.perforation {
+  position: relative;
+  border-top: 1px dashed var(--border);
+}
+.perforation::before,
+.perforation::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--background);
+}
+.perforation::before {
+  left: -9px;
+  clip-path: inset(0 0 0 50%);
+}
+.perforation::after {
+  right: -9px;
+  clip-path: inset(0 50% 0 0);
 }

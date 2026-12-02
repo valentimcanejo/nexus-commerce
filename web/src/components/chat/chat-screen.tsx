@@ -22,7 +22,7 @@ export function ChatScreen({ customer, onCustomerChange }: ChatScreenProps) {
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
-          <h1 className="mr-auto text-base font-semibold">
+          <h1 className="mr-auto text-lg font-semibold tracking-tight font-stretch-condensed">
             Nexus Commerce <span className="font-normal text-muted-foreground">Atendimento</span>
           </h1>
           <CustomerSelect customer={customer} onChange={onCustomerChange} />
@@ -34,13 +34,18 @@ export function ChatScreen({ customer, onCustomerChange }: ChatScreenProps) {
       </header>
 
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl px-4 py-6">
+        <div className="mx-auto max-w-3xl px-4 py-8">
           {isEmpty ? (
-            <div className="flex flex-col gap-4">
-              <p className="text-muted-foreground">
-                Olá, {customer.name.split(' ')[0]}. Pergunte sobre o status de um pedido, prazos de
-                entrega, trocas, devoluções ou cancelamentos.
-              </p>
+            <div className="flex flex-col gap-8 pt-6 sm:pt-12">
+              <div className="flex flex-col gap-3">
+                <h2 className="text-5xl leading-none font-semibold tracking-tight font-stretch-extra-condensed sm:text-7xl">
+                  Olá, {customer.name.split(' ')[0]}.
+                </h2>
+                <p className="max-w-[52ch] text-muted-foreground">
+                  Pergunte sobre o status de um pedido, prazos de entrega, trocas, devoluções ou
+                  cancelamentos. {customer.orders} na sua conta.
+                </p>
+              </div>
               <Suggestions items={customer.suggestions} onPick={chat.send} />
             </div>
           ) : (
@@ -53,7 +58,7 @@ export function ChatScreen({ customer, onCustomerChange }: ChatScreenProps) {
         </div>
       </main>
 
-      <footer className="border-t border-border bg-muted/30">
+      <footer className="border-t border-border bg-card">
         <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-3">
           {chat.error && <ChatErrorAlert error={chat.error} onRetry={chat.retry} />}
           <Composer disabled={chat.pending} onSend={chat.send} />
