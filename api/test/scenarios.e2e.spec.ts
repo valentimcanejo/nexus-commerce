@@ -170,6 +170,26 @@ describe('challenge scenarios (end to end, scripted model)', () => {
       expect(await cancellations.findRecord('12345')).toMatchObject({ orderId: '12345' });
     });
 
+    it('drops the pending request when the customer says no, so a later "sim" cancels nothing', async () => {
+      const { send, model, cancellations } = await startApp([
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Confirma o cancelamento do pedido 12345?'),
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Tudo bem, o pedido não será cancelado.'),
+        callTool('request_cancellation', { orderId: '12345' }),
+        reply('Não há cancelamento aguardando confirmação.'),
+      ]);
+
+      await send('Quero cancelar o pedido 12345.');
+      await send('não');
+      await send('sim');
+
+      const [, declined, later] = toolResults(model);
+      expect(declined).toMatchObject({ ok: false, error: 'cancellation_declined' });
+      expect(later).toMatchObject({ ok: false, error: 'cancellation_not_requested' });
+      expect(await cancellations.findRecord('12345')).toBeUndefined();
+    });
+
     it('drops the pending request when the customer moves on, so a later "sim" cancels nothing', async () => {
       const { send, model, cancellations } = await startApp([
         callTool('request_cancellation', { orderId: '12345' }),

@@ -21,6 +21,7 @@ import { orderIdSchema } from '../orders/order.js';
 import { OrderNotFoundError, OrdersUnavailableError } from '../orders/orders.errors.js';
 import {
   CancellationAlreadyRequestedError,
+  CancellationDeclinedError,
   CancellationNotConfirmedError,
   NoPendingCancellationError,
   OrderNotCancellableError,
@@ -32,7 +33,8 @@ const bodySchema = z.object({ confirmation: z.string().max(500).optional() }).op
 
 type CancellationResponse =
   | { status: 'pending_confirmation'; orderId: string; expiresAt: Date }
-  | { status: 'cancellation_requested'; orderId: string; requestedAt: Date };
+  | { status: 'cancellation_requested'; orderId: string; requestedAt: Date }
+  | { status: 'cancellation_declined'; orderId: string };
 
 @Controller('orders')
 export class CancellationsController {
@@ -67,6 +69,11 @@ export class CancellationsController {
       res.status(HttpStatus.CREATED);
       return await this.confirm(context, orderId, confirmation);
     } catch (error) {
+      // Saying no is a valid answer, not a failure: the pending request is simply dropped.
+      if (error instanceof CancellationDeclinedError) {
+        res.status(HttpStatus.OK);
+        return { status: 'cancellation_declined', orderId };
+      }
       throw toHttpError(error);
     }
   }

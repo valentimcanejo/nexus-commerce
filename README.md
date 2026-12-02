@@ -130,7 +130,8 @@ Estrutura de `web/src`:
 - **A confirmação é a mensagem crua do usuário, não o modelo.** A tool recebe o texto original do
   turno por closure e o compara com uma lista fechada de confirmações ("sim", "confirmo", "pode
   cancelar"…). Perguntas, condições ou hesitações não contam, e o assistente pergunta de novo. É
-  rígido de propósito: num cancelamento, perguntar duas vezes é melhor que executar errado.
+  rígido de propósito: num cancelamento, perguntar duas vezes é melhor que executar errado. Um "não"
+  (fora de uma pergunta) descarta a pendência na hora, e um "sim" dado depois não cancela nada.
 
 ### RAG
 
@@ -395,7 +396,8 @@ curl -X POST localhost:3000/orders/12347/cancellation-request \
   -H "Authorization: Bearer tok_ana" -H "X-Session-Id: s1"
 # {"status":"pending_confirmation","orderId":"12347","expiresAt":"…"}
 
-# 2. Confirma → 201 (uma confirmação ambígua, como "talvez", dá 422 e nada é cancelado)
+# 2. Confirma → 201 (uma confirmação ambígua, como "talvez", dá 422 e nada é cancelado;
+#    um "não" dá 200 com "cancellation_declined" e descarta a pendência)
 curl -X POST localhost:3000/orders/12347/cancellation-request \
   -H "Authorization: Bearer tok_ana" -H "X-Session-Id: s1" \
   -H "Content-Type: application/json" -d '{"confirmation":"sim"}'
@@ -431,7 +433,7 @@ cd api
 npm test
 ```
 
-São 275 testes (Vitest), todos sem rede e sem chave de API:
+São 289 testes (Vitest), todos sem rede e sem chave de API:
 
 - **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
   autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no

@@ -28,3 +28,10 @@ export class CancellationNotConfirmedError extends Error {
     this.name = 'CancellationNotConfirmedError';
   }
 }
+
+export class CancellationDeclinedError extends Error {
+  constructor(readonly orderId: string) {
+    super(`The customer declined cancelling order ${orderId}`);
+    this.name = 'CancellationDeclinedError';
+  }
+}

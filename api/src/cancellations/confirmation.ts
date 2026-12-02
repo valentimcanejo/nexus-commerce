@@ -33,6 +33,15 @@ export function mentionsCancellation(message: string): boolean {
 const MAX_UNCLEAR_REPLY_WORDS = 3;
 const NEGATIONS = new Set(['n', 'nao', 'nem', 'nunca', 'negativo']);
 
+// Any "no" that is not a question ends the pending request. On the safe side, "não sei" counts
+// too: the customer only has to ask again, and nothing is cancelled by mistake.
+export function isDecline(message: string): boolean {
+  if (message.includes('?')) return false;
+  return normalize(message)
+    .split(' ')
+    .some((word) => NEGATIONS.has(word));
+}
+
 // A short reply that is neither a question nor a "no" (like "s" or "talvez") is most likely an
 // unclear answer to the confirmation itself, not a new subject.
 export function isUnclearReply(message: string): boolean {

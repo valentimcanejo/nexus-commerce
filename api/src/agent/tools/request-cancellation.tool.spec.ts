@@ -95,6 +95,16 @@ describe('request_cancellation tool', () => {
     expect(await store.findRecord('12345')).toBeUndefined();
   });
 
+  it('drops the request when the customer says no', async () => {
+    const { store, call } = setup();
+    await call(turn1, 'Quero cancelar o pedido 12345', { orderId: '12345' });
+
+    const result = await call(turn2, 'não', { orderId: '12345' });
+
+    expect(result).toMatchObject({ ok: false, error: 'cancellation_declined' });
+    expect(await store.findPending('customer-001', 's1')).toBeUndefined();
+  });
+
   it('ignores a confirmation flag injected by the model', async () => {
     const { store, call } = setup();
 

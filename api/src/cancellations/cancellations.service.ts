@@ -9,11 +9,17 @@ import {
 } from './cancellation-store.js';
 import {
   CancellationAlreadyRequestedError,
+  CancellationDeclinedError,
   CancellationNotConfirmedError,
   NoPendingCancellationError,
   OrderNotCancellableError,
 } from './cancellations.errors.js';
-import { isExplicitConfirmation, isUnclearReply, mentionsCancellation } from './confirmation.js';
+import {
+  isDecline,
+  isExplicitConfirmation,
+  isUnclearReply,
+  mentionsCancellation,
+} from './confirmation.js';
 
 const PENDING_TTL_MS = 5 * 60 * 1000;
 
@@ -61,6 +67,10 @@ export class CancellationsService {
   ): Promise<CancellationRecord> {
     const pending = await this.store.findPending(context.customerId, context.sessionId);
     if (!isConfirmable(pending, context, orderId)) throw new NoPendingCancellationError(orderId);
+    if (isDecline(rawMessage)) {
+      await this.store.deletePending(context.customerId, context.sessionId);
+      throw new CancellationDeclinedError(orderId);
+    }
     if (!isExplicitConfirmation(rawMessage)) {
       // The assistant asks again in this turn, so the request carries over to the next one.
       await this.store.savePending({ ...pending, turnId: context.turnId });

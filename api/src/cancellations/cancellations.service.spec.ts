@@ -7,6 +7,7 @@ import { OrdersService } from '../orders/orders.service.js';
 import { InMemoryCancellationStore } from './cancellation-store.js';
 import {
   CancellationAlreadyRequestedError,
+  CancellationDeclinedError,
   CancellationNotConfirmedError,
   NoPendingCancellationError,
   OrderNotCancellableError,
@@ -152,6 +153,17 @@ describe('CancellationsService.confirmCancellation', () => {
     expect(record).toEqual({ customerId: ANA, orderId: '12345', requestedAt: NOW });
     expect(await store.findRecord('12345')).toEqual(record);
     expect(await store.findPending(ANA, 's1')).toBeUndefined();
+  });
+
+  it('drops the pending request when the customer says no', async () => {
+    const { store, service } = createService();
+    await service.requestCancellation(turn1, '12345');
+
+    await expect(
+      service.confirmCancellation(turn2, '12345', 'Não, obrigado'),
+    ).rejects.toBeInstanceOf(CancellationDeclinedError);
+    expect(await store.findPending(ANA, 's1')).toBeUndefined();
+    expect(await store.findRecord('12345')).toBeUndefined();
   });
 
   it('does not register without an explicit confirmation and carries the request to the next turn', async () => {

@@ -2,6 +2,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import {
   CancellationAlreadyRequestedError,
+  CancellationDeclinedError,
   CancellationNotConfirmedError,
   NoPendingCancellationError,
   OrderNotCancellableError,
@@ -80,6 +81,12 @@ async function confirmOrRequest(
 }
 
 function toFailure(error: unknown): string {
+  if (error instanceof CancellationDeclinedError) {
+    return toolFailure(
+      'cancellation_declined',
+      'Nothing was cancelled: the customer said no, and the pending request was dropped.',
+    );
+  }
   if (error instanceof CancellationNotConfirmedError) {
     return toolFailure(
       'confirmation_required',

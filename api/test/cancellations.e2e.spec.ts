@@ -56,6 +56,18 @@ describe('POST /orders/:id/cancellation-request', () => {
     expect(response.status).toBe(422);
   });
 
+  it('drops the pending request when the answer is no, so a later "sim" cancels nothing', async () => {
+    const server = await startApp();
+    await post(server, '12345');
+
+    const declined = await post(server, '12345').send({ confirmation: 'não' });
+    const later = await post(server, '12345').send({ confirmation: 'sim' });
+
+    expect(declined.status).toBe(200);
+    expect(declined.body).toEqual({ status: 'cancellation_declined', orderId: '12345' });
+    expect(later.status).toBe(409);
+  });
+
   it('refuses a confirmation with no pending request', async () => {
     const response = await post(await startApp(), '12345').send({ confirmation: 'sim' });
 
