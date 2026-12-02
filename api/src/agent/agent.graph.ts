@@ -12,7 +12,7 @@ import { Annotation, END, MessagesAnnotation, START, StateGraph } from '@langcha
 import type { Citation } from '../knowledge/knowledge.service.js';
 import { isTransientLlmError, LlmUnavailableError } from '../llm/llm.errors.js';
 import { SYSTEM_PROMPT } from './system-prompt.js';
-import { usageOf } from './usage.js';
+import { usageOf } from '../llm/usage.js';
 import { toolErrorCode, toolFailure } from './tools/tool-result.js';
 import { SEARCH_KNOWLEDGE_TOOL } from './tools/search-knowledge.tool.js';
 
@@ -28,7 +28,15 @@ type AgentStateType = typeof AgentState.State;
 
 const logger = new Logger('Agent');
 
-export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInterface[]) {
+// What a turn reports while it runs, for a client that shows the answer as it is written.
+export type AgentEvent = { type: 'tool'; name: string } | { type: 'token'; text: string };
+export type AgentEventListener = (event: AgentEvent) => void;
+
+export function buildAgentGraph(
+  model: BaseChatModel,
+  tools: StructuredToolInterface[],
+  onEvent: AgentEventListener = () => undefined,
+) {
   if (!model.bindTools) {
     throw new Error('The chat model does not support tool calling');
   }
@@ -39,10 +47,10 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
     const startedAt = performance.now();
     // System prompt first and unchanged on every call keeps the request prefix cacheable.
     try {
-      const response = await boundModel.invoke([
-        new SystemMessage(SYSTEM_PROMPT),
-        ...state.messages,
-      ]);
+      const response = await streamReply(
+        boundModel.stream([new SystemMessage(SYSTEM_PROMPT), ...state.messages]),
+        onEvent,
+      );
       logger.log('llm call', {
         durationMs: elapsedMs(startedAt),
         ...callMetrics(response),
@@ -66,6 +74,7 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
     // running them in parallel lets one call overwrite what another just saved.
     const messages: ToolMessage[] = [];
     for (const call of calls) {
+      onEvent({ type: 'tool', name: call.name });
       const startedAt = performance.now();
       const message = await runToolCall(toolsByName, call);
       logger.log('tool call', {
@@ -87,12 +96,39 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
     .compile();
 }
 
+// Text is forwarded as it arrives, until the reply turns out to be a tool request. A client resets
+// the partial answer when a tool event follows, so stray text before a tool call never sticks.
+async function streamReply(
+  chunks: Promise<AsyncIterable<AIMessageChunk>>,
+  onEvent: AgentEventListener,
+): Promise<AIMessage> {
+  let reply: AIMessageChunk | undefined;
+  for await (const chunk of await chunks) {
+    reply = reply ? reply.concat(chunk) : chunk;
+    if (chunk.text && !reply.tool_call_chunks?.length) onEvent({ type: 'token', text: chunk.text });
+  }
+  if (!reply) throw new Error('The model returned an empty stream');
+  return toMessage(reply);
+}
+
+// The graph, the history and the provider all expect a whole message, not the last chunk type.
+function toMessage(reply: AIMessageChunk): AIMessage {
+  const message = new AIMessage({
+    content: reply.content,
+    tool_calls: reply.tool_calls ?? [],
+    invalid_tool_calls: reply.invalid_tool_calls ?? [],
+    response_metadata: reply.response_metadata,
+    ...(reply.id ? { id: reply.id } : {}),
+  });
+  return Object.assign(message, { usage_metadata: usageOf(reply) });
+}
+
 function elapsedMs(startedAt: number): number {
   return Math.round(performance.now() - startedAt);
 }
 
 // Token counts come from the provider; a model that does not report them simply logs none.
-function callMetrics(response: AIMessageChunk) {
+function callMetrics(response: AIMessage) {
   const model: unknown = response.response_metadata.model_name;
   const usage = usageOf(response);
   return {

@@ -15,12 +15,12 @@ import {
 import { type Citation, KnowledgeService } from '../knowledge/knowledge.service.js';
 import { CHAT_MODEL } from '../llm/chat-model.js';
 import { OrdersService } from '../orders/orders.service.js';
-import { buildAgentGraph } from './agent.graph.js';
+import { type AgentEventListener, buildAgentGraph } from './agent.graph.js';
 import { createGetOrderTool } from './tools/get-order.tool.js';
 import { createRequestCancellationTool } from './tools/request-cancellation.tool.js';
 import { createSearchKnowledgeTool } from './tools/search-knowledge.tool.js';
 import { toolErrorCode } from './tools/tool-result.js';
-import { usageOf } from './usage.js';
+import { usageOf } from '../llm/usage.js';
 
 // Each tool round costs two graph steps (agent + tools); this allows four rounds plus the answer.
 export const MAX_GRAPH_STEPS = 10;
@@ -30,6 +30,7 @@ export interface AgentTurnInput {
   sessionId: string;
   message: string;
   history: BaseMessage[];
+  onEvent?: AgentEventListener;
 }
 
 export interface AgentTurnResult {
@@ -67,7 +68,11 @@ export class AgentService {
       sessionId: input.sessionId,
       turnId: randomUUID(),
     };
-    const graph = buildAgentGraph(this.model, this.createTools(context, input.message));
+    const graph = buildAgentGraph(
+      this.model,
+      this.createTools(context, input.message),
+      input.onEvent,
+    );
     let messages = [...input.history, new HumanMessage(input.message)];
     let citations: Citation[] = [];
     const startedAt = performance.now();

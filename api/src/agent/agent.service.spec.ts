@@ -9,6 +9,7 @@ import { providerError, ScriptedChatModel, type ScriptStep } from '../llm/script
 import { InMemoryOrdersApi } from '../orders/orders-api.js';
 import { seedOrders } from '../orders/orders.seed.js';
 import { OrdersService } from '../orders/orders.service.js';
+import type { AgentEvent } from './agent.graph.js';
 import { AgentService, IncompleteTurnError } from './agent.service.js';
 
 const ANA = 'customer-001';
@@ -261,5 +262,73 @@ describe('AgentService.runTurn', () => {
 
     expect(error).toBeInstanceOf(IncompleteTurnError);
     expect((error as IncompleteTurnError).cause).toBeInstanceOf(LlmUnavailableError);
+  });
+
+  describe('events while the turn runs', () => {
+    async function eventsOf(steps: ScriptStep[], message = 'Qual o status do pedido 12345?') {
+      const { agent } = setup(steps);
+      const events: AgentEvent[] = [];
+      const turn = await agent.runTurn({
+        customerId: ANA,
+        sessionId: 's1',
+        message,
+        history: [],
+        onEvent: (event) => events.push(event),
+      });
+      return { turn, events };
+    }
+
+    function tokensAfterLastTool(events: AgentEvent[]): string {
+      const lastTool = events.findLastIndex((event) => event.type === 'tool');
+      return events
+        .slice(lastTool + 1)
+        .map((event) => (event.type === 'token' ? event.text : ''))
+        .join('');
+    }
+
+    it('streams the answer piece by piece, adding up to the final answer', async () => {
+      const { turn, events } = await eventsOf([new AIMessage('Olá! Como posso ajudar?')]);
+
+      expect(events.length).toBeGreaterThan(1);
+      expect(events.every((event) => event.type === 'token')).toBe(true);
+      expect(tokensAfterLastTool(events)).toBe(turn.answer);
+    });
+
+    it('announces each tool before streaming the answer that uses it', async () => {
+      const { turn, events } = await eventsOf([
+        callTool('get_order', { orderId: '12345' }),
+        new AIMessage('Seu pedido 12345 está atrasado.'),
+      ]);
+
+      expect(events[0]).toEqual({ type: 'tool', name: 'get_order' });
+      expect(tokensAfterLastTool(events)).toBe(turn.answer);
+    });
+
+    it('lets text written before a tool call be discarded by the tool event that follows', async () => {
+      const { turn, events } = await eventsOf([
+        new AIMessage({
+          content: 'Vou consultar.',
+          tool_calls: [{ id: 'call-1', name: 'get_order', args: { orderId: '12345' } }],
+        }),
+        new AIMessage('Seu pedido 12345 está atrasado.'),
+      ]);
+
+      expect(events.map((event) => event.type)).toContain('tool');
+      expect(tokensAfterLastTool(events)).toBe('Seu pedido 12345 está atrasado.');
+      expect(turn.answer).toBe('Seu pedido 12345 está atrasado.');
+    });
+
+    it('keeps tool calls and token usage intact when the reply is streamed', async () => {
+      const reply = Object.assign(new AIMessage('Olá!'), {
+        usage_metadata: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+      });
+      const { turn } = await eventsOf([callTool('get_order', { orderId: '12345' }), reply]);
+
+      const [request, , answer] = turn.newMessages.slice(1);
+      expect(request).toBeInstanceOf(AIMessage);
+      expect((request as AIMessage).tool_calls?.[0]).toMatchObject({ name: 'get_order' });
+      expect(answer).toBeInstanceOf(AIMessage);
+      expect(answer).toMatchObject({ usage_metadata: { input_tokens: 10, output_tokens: 2 } });
+    });
   });
 });
