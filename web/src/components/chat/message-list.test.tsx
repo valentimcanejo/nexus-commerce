@@ -50,4 +50,31 @@ describe('MessageList', () => {
 
     expect(screen.getByText('Consultando…')).toBeDefined();
   });
+
+  it('says which tool the assistant is waiting on', () => {
+    render(
+      <MessageList
+        messages={messages.slice(0, 1)}
+        pending
+        draft={{ text: '', tool: 'get_order' }}
+      />,
+    );
+
+    expect(screen.getByText('Consultando o pedido…')).toBeDefined();
+  });
+
+  it('shows the answer while it is written, without sources or code yet', () => {
+    render(
+      <MessageList
+        messages={messages.slice(0, 1)}
+        pending
+        draft={{ text: 'Seu pedido está', tool: 'get_order' }}
+      />,
+    );
+
+    expect(screen.getByText('Seu pedido está')).toBeDefined();
+    expect(screen.queryByText('Consultando o pedido…')).toBeNull();
+    expect(screen.queryByText(/Código da resposta/)).toBeNull();
+    expect(screen.getByRole('log').getAttribute('aria-busy')).toBe('true');
+  });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { ChatMessage } from '@/hooks/use-chat';
+import type { ChatDraft, ChatMessage } from '@/hooks/use-chat';
 import { CitationList } from './citation-list';
 import { MarkdownText } from './markdown-text';
 import { ShortCode } from './short-code';
@@ -7,17 +7,35 @@ import { ShortCode } from './short-code';
 interface MessageListProps {
   messages: ChatMessage[];
   pending: boolean;
+  draft?: ChatDraft | null;
 }
 
-export function MessageList({ messages, pending }: MessageListProps) {
+const TOOL_STATUS: Record<string, string> = {
+  get_order: 'Consultando o pedido…',
+  search_knowledge: 'Buscando nas políticas…',
+  request_cancellation: 'Verificando o cancelamento…',
+};
+
+function statusOf(draft: ChatDraft | null | undefined): string {
+  return (draft?.tool && TOOL_STATUS[draft.tool]) ?? 'Consultando…';
+}
+
+export function MessageList({ messages, pending, draft }: MessageListProps) {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length, pending]);
+  }, [messages.length, pending, draft?.text]);
 
   return (
-    <div role="log" aria-live="polite" aria-label="Conversa" className="flex flex-col gap-6">
+    // Busy while an answer is written, so screen readers announce it once, whole.
+    <div
+      role="log"
+      aria-live="polite"
+      aria-busy={pending}
+      aria-label="Conversa"
+      className="flex flex-col gap-6"
+    >
       {messages.map((message) =>
         message.role === 'user' ? (
           <p
@@ -36,9 +54,16 @@ export function MessageList({ messages, pending }: MessageListProps) {
           </div>
         ),
       )}
-      {pending && (
-        <p className="text-sm text-muted-foreground motion-safe:animate-pulse">Consultando…</p>
-      )}
+      {pending &&
+        (draft?.text ? (
+          <div className="max-w-[65ch]">
+            <MarkdownText>{draft.text}</MarkdownText>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground motion-safe:animate-pulse">
+            {statusOf(draft)}
+          </p>
+        ))}
       <div ref={endRef} />
     </div>
   );

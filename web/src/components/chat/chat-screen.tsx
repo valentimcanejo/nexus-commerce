@@ -47,7 +47,7 @@ export function ChatScreen({ customer, onCustomerChange }: ChatScreenProps) {
             <div className="flex flex-col gap-6">
               {/* Same id as the backend session: one conversation, many answers. */}
               <ShortCode label="Código do atendimento" id={chat.sessionId} />
-              <MessageList messages={chat.messages} pending={chat.pending} />
+              <MessageList messages={chat.messages} pending={chat.pending} draft={chat.draft} />
             </div>
           )}
         </div>

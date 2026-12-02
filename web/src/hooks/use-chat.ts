@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ChatError, type Citation, sendMessage } from '@/lib/chat-api';
+import { ChatError, type Citation, sendMessage, type StreamEvent } from '@/lib/chat-api';
 
 export interface ChatMessage {
   id: string;
@@ -9,9 +9,21 @@ export interface ChatMessage {
   traceId: string | null;
 }
 
+// The answer while it is being written, and the tool it is waiting on, if any.
+export interface ChatDraft {
+  text: string;
+  tool: string | null;
+}
+
 interface FailedSend {
   error: ChatError;
   text: string;
+}
+
+// A tool event means the text so far was the model talking before acting, not the answer.
+function nextDraft(draft: ChatDraft | null, event: StreamEvent): ChatDraft {
+  if (event.type === 'tool') return { text: '', tool: event.name };
+  return { text: (draft?.text ?? '') + event.text, tool: draft?.tool ?? null };
 }
 
 function userMessage(text: string): ChatMessage {
@@ -22,6 +34,7 @@ export function useChat(token: string) {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState(false);
+  const [draft, setDraft] = useState<ChatDraft | null>(null);
   const [failed, setFailed] = useState<FailedSend | null>(null);
   // A reply that arrives after "nova conversa" belongs to the old session and must be dropped.
   const currentSession = useRef(sessionId);
@@ -32,7 +45,15 @@ export function useChat(token: string) {
       setPending(true);
       setFailed(null);
       try {
-        const reply = await sendMessage({ token, sessionId: requestSession, message: text });
+        const reply = await sendMessage({
+          token,
+          sessionId: requestSession,
+          message: text,
+          onEvent: (event) => {
+            if (requestSession !== currentSession.current) return;
+            setDraft((current) => nextDraft(current, event));
+          },
+        });
         if (requestSession !== currentSession.current) return;
         setMessages((current) => [
           ...current,
@@ -50,7 +71,10 @@ export function useChat(token: string) {
           error instanceof ChatError ? error : new ChatError('server', 'Algo deu errado.');
         setFailed({ error: chatError, text });
       } finally {
-        if (requestSession === currentSession.current) setPending(false);
+        if (requestSession === currentSession.current) {
+          setPending(false);
+          setDraft(null);
+        }
       }
     },
     [token],
@@ -78,8 +102,9 @@ export function useChat(token: string) {
     setSessionId(next);
     setMessages([]);
     setPending(false);
+    setDraft(null);
     setFailed(null);
   }, []);
 
-  return { sessionId, messages, pending, error: failed?.error ?? null, send, retry, reset };
+  return { sessionId, messages, pending, draft, error: failed?.error ?? null, send, retry, reset };
 }
