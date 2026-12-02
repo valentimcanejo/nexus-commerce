@@ -6,6 +6,7 @@ import { ChatErrorAlert } from './chat-error-alert';
 import { Composer } from './composer';
 import { CustomerSelect } from './customer-select';
 import { MessageList } from './message-list';
+import { ShortCode } from './short-code';
 import { Suggestions } from './suggestions';
 
 interface ChatScreenProps {
@@ -43,7 +44,11 @@ export function ChatScreen({ customer, onCustomerChange }: ChatScreenProps) {
               <Suggestions items={customer.suggestions} onPick={chat.send} />
             </div>
           ) : (
-            <MessageList messages={chat.messages} pending={chat.pending} />
+            <div className="flex flex-col gap-6">
+              {/* Same id as the backend session: one conversation, many answers. */}
+              <ShortCode label="Código do atendimento" id={chat.sessionId} />
+              <MessageList messages={chat.messages} pending={chat.pending} />
+            </div>
           )}
         </div>
       </main>

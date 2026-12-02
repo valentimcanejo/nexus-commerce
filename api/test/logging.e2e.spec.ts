@@ -16,6 +16,16 @@ import { AppLogger } from '../src/logging/app-logger.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// LangChain types usage_metadata as never by default, although providers fill it at runtime.
+function withUsage(message: AIMessage, inputTokens: number, outputTokens: number): AIMessage {
+  const usage = {
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    total_tokens: inputTokens + outputTokens,
+  };
+  return Object.assign(message, { usage_metadata: usage });
+}
+
 function callTool(name: string, args: Record<string, unknown>) {
   return new AIMessage({ content: '', tool_calls: [{ id: 'call-1', name, args }] });
 }
@@ -140,6 +150,60 @@ describe('trace id and logs', () => {
       });
       expect(JSON.stringify(lines)).not.toContain('Não encontrei');
       expect(JSON.stringify(lines)).not.toContain('Qual o status');
+    });
+
+    it('traces each LLM call and tool call with latency and tokens, and totals them per turn', async () => {
+      const server = await startApp([
+        withUsage(
+          new AIMessage({
+            content: '',
+            tool_calls: [{ id: 'call-1', name: 'get_order', args: { orderId: '12345' } }],
+            response_metadata: { model_name: 'gpt-4.1-mini' },
+          }),
+          900,
+          20,
+        ),
+        withUsage(new AIMessage('Seu pedido está atrasado.'), 1000, 15),
+      ]);
+
+      const response = await chat(server, 'Qual o status do pedido 12345?').expect(200);
+      const traceId = response.headers['x-trace-id'];
+
+      const llmCalls = logsWith('llm call');
+      expect(llmCalls).toHaveLength(2);
+      expect(llmCalls[0]).toMatchObject({
+        traceId,
+        model: 'gpt-4.1-mini',
+        inputTokens: 900,
+        outputTokens: 20,
+        toolCalls: 1,
+        durationMs: expect.any(Number) as unknown,
+      });
+      expect(logsWith('tool call')[0]).toMatchObject({
+        traceId,
+        tool: 'get_order',
+        durationMs: expect.any(Number) as unknown,
+      });
+      expect(logsWith('tool call')[0]).not.toHaveProperty('error');
+      expect(logsWith('turn completed')[0]).toMatchObject({
+        traceId,
+        llmCalls: 2,
+        inputTokens: 1900,
+        outputTokens: 35,
+      });
+    });
+
+    it('records the latency of a failed LLM call', async () => {
+      const server = await startApp([providerError(503)]);
+
+      const response = await chat(server, 'Oi').expect(503);
+
+      expect(logsWith('llm call failed')[0]).toMatchObject({
+        level: 'warn',
+        traceId: response.headers['x-trace-id'],
+        error: 'Error',
+        durationMs: expect.any(Number) as unknown,
+      });
     });
 
     it('warns when the model calls a tool that does not exist', async () => {

@@ -2,7 +2,7 @@ import { CircleAlert, RotateCw } from 'lucide-react';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { ChatError } from '@/lib/chat-api';
-import { TraceCode } from './trace-code';
+import { ShortCode } from './short-code';
 
 interface ChatErrorAlertProps {
   error: ChatError;
@@ -16,7 +16,7 @@ export function ChatErrorAlert({ error, onRetry }: ChatErrorAlertProps) {
       <AlertTitle>Sua última mensagem não foi respondida</AlertTitle>
       <AlertDescription>
         <p>{error.message}</p>
-        <TraceCode traceId={error.traceId} />
+        <ShortCode label="Código da resposta" id={error.traceId} />
       </AlertDescription>
       {error.retryable && (
         <AlertAction>

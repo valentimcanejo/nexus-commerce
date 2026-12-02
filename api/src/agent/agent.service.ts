@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { AIMessage, type BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
+import {
+  AIMessage,
+  type BaseMessage,
+  HumanMessage,
+  ToolMessage,
+  type UsageMetadata,
+} from '@langchain/core/messages';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type CancellationContext,
@@ -13,6 +19,8 @@ import { buildAgentGraph } from './agent.graph.js';
 import { createGetOrderTool } from './tools/get-order.tool.js';
 import { createRequestCancellationTool } from './tools/request-cancellation.tool.js';
 import { createSearchKnowledgeTool } from './tools/search-knowledge.tool.js';
+import { toolErrorCode } from './tools/tool-result.js';
+import { usageOf } from './usage.js';
 
 // Each tool round costs two graph steps (agent + tools); this allows four rounds plus the answer.
 export const MAX_GRAPH_STEPS = 10;
@@ -67,6 +75,7 @@ export class AgentService {
       sessionId: input.sessionId,
       durationMs: Math.round(performance.now() - startedAt),
       tools: toolOutcomes(messages.slice(input.history.length)),
+      ...llmTotals(messages.slice(input.history.length)),
     });
     try {
       // Streamed step by step so the state reached before a failure is not lost.
@@ -118,20 +127,25 @@ function uniqueCitations(citations: Citation[]): Citation[] {
   });
 }
 
+function llmTotals(messages: BaseMessage[]) {
+  const replies = messages.filter((message) => message instanceof AIMessage);
+  const sum = (count: (usage: UsageMetadata) => number) =>
+    replies.reduce((total, reply) => {
+      const usage = usageOf(reply);
+      return total + (usage ? count(usage) : 0);
+    }, 0);
+  return {
+    llmCalls: replies.length,
+    inputTokens: sum((usage) => usage.input_tokens),
+    outputTokens: sum((usage) => usage.output_tokens),
+  };
+}
+
 // Only the tool name and the error code: results carry order data that does not belong in logs.
 function toolOutcomes(messages: BaseMessage[]) {
   return messages
     .filter((message) => message instanceof ToolMessage)
     .map((message) => ({ tool: message.name, error: toolErrorCode(message.text) }));
-}
-
-function toolErrorCode(content: string): string | undefined {
-  try {
-    const result = JSON.parse(content) as { ok?: boolean; error?: unknown };
-    return result.ok === false && typeof result.error === 'string' ? result.error : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 // A model message asking for tools must be followed by their results, or the provider rejects

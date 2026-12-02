@@ -1,12 +1,19 @@
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { AIMessage, SystemMessage, ToolMessage, type ToolCall } from '@langchain/core/messages';
+import {
+  AIMessage,
+  type AIMessageChunk,
+  SystemMessage,
+  ToolMessage,
+  type ToolCall,
+} from '@langchain/core/messages';
 import { type StructuredToolInterface, ToolInputParsingException } from '@langchain/core/tools';
 import { Logger } from '@nestjs/common';
 import { Annotation, END, MessagesAnnotation, START, StateGraph } from '@langchain/langgraph';
 import type { Citation } from '../knowledge/knowledge.service.js';
 import { isTransientLlmError, LlmUnavailableError } from '../llm/llm.errors.js';
 import { SYSTEM_PROMPT } from './system-prompt.js';
-import { toolFailure } from './tools/tool-result.js';
+import { usageOf } from './usage.js';
+import { toolErrorCode, toolFailure } from './tools/tool-result.js';
 import { SEARCH_KNOWLEDGE_TOOL } from './tools/search-knowledge.tool.js';
 
 const AgentState = Annotation.Root({
@@ -29,14 +36,24 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
   const toolsByName = new Map(tools.map((tool) => [tool.name, tool]));
 
   async function agentNode(state: AgentStateType) {
+    const startedAt = performance.now();
     // System prompt first and unchanged on every call keeps the request prefix cacheable.
     try {
       const response = await boundModel.invoke([
         new SystemMessage(SYSTEM_PROMPT),
         ...state.messages,
       ]);
+      logger.log('llm call', {
+        durationMs: elapsedMs(startedAt),
+        ...callMetrics(response),
+        toolCalls: response.tool_calls?.length ?? 0,
+      });
       return { messages: [response] };
     } catch (error) {
+      logger.warn('llm call failed', {
+        durationMs: elapsedMs(startedAt),
+        error: error instanceof Error ? error.name : 'unknown',
+      });
       if (isTransientLlmError(error)) throw new LlmUnavailableError({ cause: error });
       throw error;
     }
@@ -49,7 +66,14 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
     // running them in parallel lets one call overwrite what another just saved.
     const messages: ToolMessage[] = [];
     for (const call of calls) {
-      messages.push(await runToolCall(toolsByName, call));
+      const startedAt = performance.now();
+      const message = await runToolCall(toolsByName, call);
+      logger.log('tool call', {
+        tool: call.name,
+        durationMs: elapsedMs(startedAt),
+        error: toolErrorCode(message.text),
+      });
+      messages.push(message);
     }
     return { messages, citations: messages.flatMap(citationsOf) };
   }
@@ -61,6 +85,21 @@ export function buildAgentGraph(model: BaseChatModel, tools: StructuredToolInter
     .addConditionalEdges('agent', routeAfterAgent, ['tools', END])
     .addEdge('tools', 'agent')
     .compile();
+}
+
+function elapsedMs(startedAt: number): number {
+  return Math.round(performance.now() - startedAt);
+}
+
+// Token counts come from the provider; a model that does not report them simply logs none.
+function callMetrics(response: AIMessageChunk) {
+  const model: unknown = response.response_metadata.model_name;
+  const usage = usageOf(response);
+  return {
+    model: typeof model === 'string' ? model : undefined,
+    inputTokens: usage?.input_tokens,
+    outputTokens: usage?.output_tokens,
+  };
 }
 
 function routeAfterAgent(state: AgentStateType) {

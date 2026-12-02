@@ -36,7 +36,7 @@ describe('MessageList', () => {
   it('shows the trace code of each answer to match it with the server logs', () => {
     render(<MessageList messages={messages} pending={false} />);
 
-    expect(screen.getByText('Código de atendimento trace-1')).toBeDefined();
+    expect(screen.getByText('Código da resposta trace-1')).toBeDefined();
   });
 
   it('shows no sources block when the answer has no citations', () => {

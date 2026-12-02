@@ -184,6 +184,10 @@ Estrutura de `web/src`:
 - **O que é registrado:** cada requisição (status e duração), cada turno do agente (tools chamadas e
   o resultado de cada uma), falhas de tool (com a causa real, que o modelo não vê), turnos
   interrompidos (LLM fora, limite de passos) e cada cancelamento registrado, para auditoria.
+- **Tracing de cada chamada.** Cada chamada ao LLM gera uma linha com latência, modelo, tokens de
+  entrada e saída e quantas tools ele pediu. Cada chamada de tool gera uma linha com latência e
+  código de erro. O resumo do turno soma as chamadas ao LLM e os tokens, o que dá o custo de cada
+  resposta. Tudo leva o mesmo `traceId` da requisição.
 
 ### Estado e contexto
 
@@ -221,8 +225,10 @@ Estrutura de `web/src`:
 - **Markdown seguro.** As respostas são renderizadas como Markdown (`react-markdown`), que não
   interpreta HTML. Isso importa porque a resposta pode trazer trechos de documentos, e um documento
   pode ter conteúdo malicioso.
-- **Código de atendimento.** Cada resposta mostra o início do `X-Trace-Id`, para achar no log do
-  servidor o que aconteceu naquele turno.
+- **Dois códigos para cruzar com os logs.** O "Código do atendimento" é o início do `sessionId` e
+  vale para a conversa inteira, até "Nova conversa". O "Código da resposta" é o início do
+  `X-Trace-Id` de cada mensagem e leva às linhas de log daquele turno (chamadas ao LLM, tools,
+  tokens). O resumo de cada turno no log traz os dois.
 
 ## Instalação
 
@@ -410,13 +416,18 @@ respondem `503`, e no chat o assistente informa a indisponibilidade sem inventar
 ### Logs
 
 Os logs saem no terminal do servidor, em JSON. Toda resposta traz o header `X-Trace-Id`, que liga a
-resposta às linhas de log dela. Um turno de chat em que a Ana pergunta pelo pedido de outro cliente
-gera, por exemplo:
+resposta às linhas de log dela. Um turno real com o `gpt-4.1-mini`, em que a Ana pergunta pelo
+pedido 12345 (sem `pid` e `timestamp`, para caber):
 
 ```json
-{"traceId":"5f0c…","level":"log","message":"turn completed","context":"Agent","sessionId":"s1","durationMs":812,"tools":[{"tool":"get_order","error":"order_not_found"}]}
-{"traceId":"5f0c…","level":"log","message":"request completed","context":"HTTP","method":"POST","path":"/chat","status":200,"durationMs":815,"customerId":"customer-001"}
+{"traceId":"272d71a5…","level":"log","message":"llm call","context":"Agent","durationMs":1961,"model":"gpt-4.1-mini-2025-04-14","inputTokens":723,"outputTokens":16,"toolCalls":1}
+{"traceId":"272d71a5…","level":"log","message":"tool call","context":"Agent","tool":"get_order","durationMs":2}
+{"traceId":"272d71a5…","level":"log","message":"llm call","context":"Agent","durationMs":1235,"model":"gpt-4.1-mini-2025-04-14","inputTokens":857,"outputTokens":46,"toolCalls":0}
+{"traceId":"272d71a5…","level":"log","message":"turn completed","context":"Agent","sessionId":"trace-test","durationMs":3220,"tools":[{"tool":"get_order"}],"llmCalls":2,"inputTokens":1580,"outputTokens":62}
+{"traceId":"272d71a5…","level":"log","message":"request completed","context":"HTTP","method":"POST","path":"/chat","status":200,"durationMs":3228,"customerId":"customer-001"}
 ```
+
+Quase todo o tempo do turno está nas duas chamadas ao LLM; a tool levou 2 ms.
 
 Para guardar os logs de uma sessão local e filtrar depois por `traceId` (com o build, porque o modo
 watch mistura mensagens do compilador na saída):
@@ -433,7 +444,7 @@ cd api
 npm test
 ```
 
-São 289 testes (Vitest), todos sem rede e sem chave de API:
+São 291 testes (Vitest), todos sem rede e sem chave de API:
 
 - **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
   autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no
@@ -448,7 +459,7 @@ modelo decide: quem é o cliente, o que a tool devolve, quando o cancelamento é
 de injeção de prompt, o roteiro _obedece_ o documento malicioso e tenta cancelar e ler pedido
 alheio. O teste passa porque o backend bloqueia.
 
-No front (`cd web && npm test`), são 35 testes com Vitest e Testing Library, com o `fetch` ou o
+No front (`cd web && npm test`), são 36 testes com Vitest e Testing Library, com o `fetch` ou o
 cliente da API mockados: o mapeamento de cada status HTTP para um erro, o hook do chat (sessão,
 tentar de novo, resposta atrasada descartada) e a tela (sugestões, troca de cliente, fontes, alerta
 de erro, Markdown sem HTML).
@@ -536,9 +547,9 @@ e2e.
   configurado. Também não há streaming: a resposta aparece inteira quando o turno termina.
 - **Login simulado também no front.** O seletor de cliente troca entre os dois tokens fixos, que
   ficam no código do front. Num sistema real, o token viria de um login.
-- **Logs sem retenção nem métricas.** Os logs saem só no stdout, e guardá-los depende de onde o
-  servidor roda. Não há métricas (latência, erros por tool) nem tracing distribuído com
-  OpenTelemetry.
+- **Tracing só nos logs.** Latência e tokens ficam nas linhas de log, que saem só no stdout, e
+  guardá-los depende de onde o servidor roda. Não há métricas agregadas (latência média, custo por
+  dia) nem tracing distribuído com OpenTelemetry ou LangSmith.
 
 ## Uso de IA
 

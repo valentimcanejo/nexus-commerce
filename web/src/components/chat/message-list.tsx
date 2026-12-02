@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '@/hooks/use-chat';
 import { CitationList } from './citation-list';
 import { MarkdownText } from './markdown-text';
-import { TraceCode } from './trace-code';
+import { ShortCode } from './short-code';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -31,7 +31,7 @@ export function MessageList({ messages, pending }: MessageListProps) {
             <MarkdownText>{message.text}</MarkdownText>
             <CitationList citations={message.citations} />
             <div className="mt-2">
-              <TraceCode traceId={message.traceId} />
+              <ShortCode label="Código da resposta" id={message.traceId} />
             </div>
           </div>
         ),

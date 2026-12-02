@@ -101,6 +101,25 @@ describe('App', () => {
     expect(lastCall().sessionId).not.toBe(anaSession);
   });
 
+  it('shows one conversation code that only changes with a new conversation', async () => {
+    render(<App />);
+
+    await ask('Qual o status do pedido 12345?');
+    const session = lastCall().sessionId;
+    await ask('E qual a previsão de entrega dele?');
+
+    expect(screen.getByText(`Código do atendimento ${session.slice(0, 8)}`)).toBeDefined();
+    expect(lastCall().sessionId).toBe(session);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Nova conversa' }));
+    await ask('Qual o status do pedido 12346?');
+
+    expect(screen.queryByText(`Código do atendimento ${session.slice(0, 8)}`)).toBeNull();
+    expect(
+      screen.getByText(`Código do atendimento ${lastCall().sessionId.slice(0, 8)}`),
+    ).toBeDefined();
+  });
+
   it('starts a new conversation on demand', async () => {
     render(<App />);
     const newConversation = screen.getByRole('button', { name: 'Nova conversa' });

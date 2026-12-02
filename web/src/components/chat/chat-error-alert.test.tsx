@@ -16,7 +16,7 @@ describe('ChatErrorAlert', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('O assistente está indisponível.');
-    expect(screen.getByText('Código de atendimento 3dd43632').getAttribute('title')).toBe(
+    expect(screen.getByText('Código da resposta 3dd43632').getAttribute('title')).toBe(
       '3dd43632-dd9d-44d0-80b3-b6c97ae58e3f',
     );
 
@@ -30,6 +30,6 @@ describe('ChatErrorAlert', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
-    expect(screen.queryByText(/Código de atendimento/)).toBeNull();
+    expect(screen.queryByText(/Código da resposta/)).toBeNull();
   });
 });
