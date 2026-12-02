@@ -1,6 +1,7 @@
 import { AIMessage, ToolMessage } from '@langchain/core/messages';
 import { GraphRecursionError } from '@langchain/langgraph';
 import { Inject, Injectable } from '@nestjs/common';
+import type { AgentEventListener } from '../agent/agent.graph.js';
 import { AgentService, IncompleteTurnError } from '../agent/agent.service.js';
 import { CONVERSATION_STORE, type ConversationStore } from '../conversations/conversation-store.js';
 import type { Citation } from '../knowledge/knowledge.service.js';
@@ -12,6 +13,7 @@ export interface ChatInput {
   customerId: string;
   sessionId: string;
   message: string;
+  onEvent?: AgentEventListener;
 }
 
 export interface ChatReply {
@@ -49,10 +51,11 @@ export class ChatService {
     }
   }
 
-  private async runTurn({ customerId, sessionId, message }: ChatInput): Promise<ChatReply> {
+  private async runTurn(input: ChatInput): Promise<ChatReply> {
+    const { customerId, sessionId } = input;
     const history = await this.conversationStore.loadHistory(customerId, sessionId);
     try {
-      const turn = await this.agentService.runTurn({ customerId, sessionId, message, history });
+      const turn = await this.agentService.runTurn({ ...input, history });
       await this.conversationStore.appendTurn(customerId, sessionId, turn.newMessages);
       return { answer: turn.answer, citations: turn.citations };
     } catch (error) {
