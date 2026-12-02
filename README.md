@@ -31,9 +31,9 @@ flowchart TD
     chatController --> chatService[ChatService]
     chatService <-->|"histórico por cliente + sessão"| conversationStore[(ConversationStore)]
     chatService --> agentService[AgentService]
-    agentService -->|"cria as tools do turno<br/>com customerId preso"| graph
+    agentService -->|"cria as tools do turno<br/>com customerId preso"| agentGraph
 
-    subgraph graph [Grafo LangGraph]
+    subgraph agentGraph [Grafo LangGraph]
         agentNode[nó agent<br/>LLM] -->|tool calls| toolsNode[nó tools]
         toolsNode -->|"resultados { ok, ... }"| agentNode
     end
