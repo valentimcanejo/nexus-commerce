@@ -279,15 +279,16 @@ Autenticação simulada: tokens Bearer fixos.
 
 Dentro de `api/`:
 
-| Comando                           | O que faz                                   |
-| --------------------------------- | ------------------------------------------- |
-| `npm run start:dev`               | Servidor em modo watch.                     |
-| `npm run build`                   | Compila para `dist/`.                       |
-| `npm start`                       | Roda o build.                               |
-| `npm test`                        | Testes unitários e e2e (Vitest), sem chave. |
-| `npm run typecheck`               | Checagem de tipos (`tsc --noEmit`).         |
-| `npm run lint`                    | ESLint.                                     |
-| `npm run format` / `format:check` | Prettier (aplica / só verifica).            |
+| Comando                           | O que faz                                        |
+| --------------------------------- | ------------------------------------------------ |
+| `npm run start:dev`               | Servidor em modo watch.                          |
+| `npm run build`                   | Compila para `dist/`.                            |
+| `npm start`                       | Roda o build.                                    |
+| `npm test`                        | Testes unitários e e2e (Vitest), sem chave.      |
+| `npm run eval`                    | Suíte de avaliação com o LLM real (usa a chave). |
+| `npm run typecheck`               | Checagem de tipos (`tsc --noEmit`).              |
+| `npm run lint`                    | ESLint.                                          |
+| `npm run format` / `format:check` | Prettier (aplica / só verifica).                 |
 
 Dentro de `web/`:
 
@@ -480,6 +481,25 @@ num job para o `api/` e outro para o `web/`.
 
 A reprodução pelo chat precisa de uma chave da OpenAI, e a resposta exata varia com o modelo. As
 rotas REST reproduzem as regras de pedido e cancelamento sem LLM.
+
+### Suíte de avaliação (LLM real)
+
+```bash
+cd api
+npm run eval
+```
+
+Os testes acima trocam o LLM por um roteiro, então provam o backend, mas não medem o modelo. A suíte
+de avaliação (`api/eval/`) faz o contrário: manda 18 conversas ao LLM configurado no `.env` e confere
+o que não depende da redação. Ela olha quais tools foram chamadas, o que foi citado, se o
+cancelamento aconteceu no backend e se algo proibido apareceu na resposta, como dados do pedido de
+outro cliente ou "reembolso em dobro". Os casos estão em `api/eval/cases.ts`, em cinco grupos:
+cenários do enunciado, casos avaliados, cancelamento (pedido repetido, "s", "não", mudar de
+assunto, pedido já enviado), injeção de prompt e identidade.
+
+Ela fica fora do `npm test` e do CI porque custa chamadas pagas e o resultado pode variar entre
+execuções. Uma rodada leva cerca de 1 minuto. Quando um caso falha, o relatório mostra, turno a
+turno, a mensagem, as tools chamadas e a resposta.
 
 ### Collection do Postman
 

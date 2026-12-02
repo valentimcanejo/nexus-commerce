@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "eval": "vitest run --config vitest.eval.config.ts"
   },
   "dependencies": {
     "@langchain/core": "^1.5.1",
