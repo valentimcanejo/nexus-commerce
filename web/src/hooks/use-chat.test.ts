@@ -192,7 +192,7 @@ describe('useChat', () => {
     expect(result.current.draft).toBeNull();
 
     stream.emit({ type: 'tool', name: 'get_order' });
-    expect(result.current.draft).toEqual({ text: '', tool: 'get_order' });
+    expect(result.current.draft).toEqual({ text: '', tools: ['get_order'] });
 
     stream.emit({ type: 'token', text: 'Está ' });
     stream.emit({ type: 'token', text: 'atrasado.' });
@@ -205,6 +205,42 @@ describe('useChat', () => {
     expect(result.current.messages[1]).toMatchObject({ role: 'assistant', text: 'Está atrasado.' });
   });
 
+  it('keeps the tools used in each answer, in order, after it arrives', async () => {
+    const stream = streamingReply();
+    const { result } = renderHook(() => useChat('tok_ana'));
+
+    act(() => {
+      result.current.send('Quero cancelar o pedido 12345.');
+    });
+    stream.emit({ type: 'tool', name: 'get_order' });
+    stream.emit({ type: 'tool', name: 'request_cancellation' });
+    expect(result.current.draft?.tools).toEqual(['get_order', 'request_cancellation']);
+
+    await stream.finish(reply('Confirma o cancelamento?'));
+
+    expect(result.current.messages[1]?.tools).toEqual(['get_order', 'request_cancellation']);
+  });
+
+  it('starts each answer without the tools of the previous one', async () => {
+    const first = streamingReply();
+    const { result } = renderHook(() => useChat('tok_ana'));
+    act(() => {
+      result.current.send('Qual o status do pedido 12345?');
+    });
+    first.emit({ type: 'tool', name: 'get_order' });
+    await first.finish(reply('Está atrasado.'));
+
+    sendMessageMock.mockResolvedValueOnce(reply('Olá!'));
+    act(() => {
+      result.current.send('Oi');
+    });
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(4);
+    });
+
+    expect(result.current.messages[3]?.tools).toEqual([]);
+  });
+
   it('drops text written before a tool call, since it was not the answer', () => {
     const stream = streamingReply();
     const { result } = renderHook(() => useChat('tok_ana'));
@@ -215,7 +251,7 @@ describe('useChat', () => {
     stream.emit({ type: 'token', text: 'Vou consultar.' });
     stream.emit({ type: 'tool', name: 'get_order' });
 
-    expect(result.current.draft).toEqual({ text: '', tool: 'get_order' });
+    expect(result.current.draft).toEqual({ text: '', tools: ['get_order'] });
   });
 
   it('discards a partial answer when the stream fails', async () => {

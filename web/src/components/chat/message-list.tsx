@@ -17,7 +17,8 @@ const TOOL_STATUS: Record<string, string> = {
 };
 
 function statusOf(draft: ChatDraft | null | undefined): string {
-  return (draft?.tool && TOOL_STATUS[draft.tool]) ?? 'Consultando…';
+  const tool = draft?.tools.at(-1);
+  return (tool && TOOL_STATUS[tool]) ?? 'Consultando…';
 }
 
 export function MessageList({ messages, pending, draft }: MessageListProps) {

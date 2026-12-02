@@ -4,7 +4,14 @@ import type { ChatMessage } from '@/hooks/use-chat';
 import { MessageList } from './message-list';
 
 const messages: ChatMessage[] = [
-  { id: '1', role: 'user', text: 'Meu pedido está atrasado.', citations: [], traceId: null },
+  {
+    id: '1',
+    role: 'user',
+    text: 'Meu pedido está atrasado.',
+    citations: [],
+    tools: [],
+    traceId: null,
+  },
   {
     id: '2',
     role: 'assistant',
@@ -12,6 +19,7 @@ const messages: ChatMessage[] = [
     citations: [
       { source: 'entregas.md', title: 'Política de Entregas', section: 'Atrasos na entrega' },
     ],
+    tools: ['search_knowledge'],
     traceId: 'trace-1',
   },
 ];
@@ -56,7 +64,7 @@ describe('MessageList', () => {
       <MessageList
         messages={messages.slice(0, 1)}
         pending
-        draft={{ text: '', tool: 'get_order' }}
+        draft={{ text: '', tools: ['get_order'] }}
       />,
     );
 
@@ -68,7 +76,7 @@ describe('MessageList', () => {
       <MessageList
         messages={messages.slice(0, 1)}
         pending
-        draft={{ text: 'Seu pedido está', tool: 'get_order' }}
+        draft={{ text: 'Seu pedido está', tools: ['get_order'] }}
       />,
     );
 

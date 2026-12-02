@@ -6,13 +6,15 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   citations: Citation[];
+  // Tools the assistant used to write this answer, in the order it called them.
+  tools: string[];
   traceId: string | null;
 }
 
-// The answer while it is being written, and the tool it is waiting on, if any.
+// The answer while it is being written, and the tools called so far; the last one may still run.
 export interface ChatDraft {
   text: string;
-  tool: string | null;
+  tools: string[];
 }
 
 interface FailedSend {
@@ -22,12 +24,13 @@ interface FailedSend {
 
 // A tool event means the text so far was the model talking before acting, not the answer.
 function nextDraft(draft: ChatDraft | null, event: StreamEvent): ChatDraft {
-  if (event.type === 'tool') return { text: '', tool: event.name };
-  return { text: (draft?.text ?? '') + event.text, tool: draft?.tool ?? null };
+  const tools = draft?.tools ?? [];
+  if (event.type === 'tool') return { text: '', tools: [...tools, event.name] };
+  return { text: (draft?.text ?? '') + event.text, tools };
 }
 
 function userMessage(text: string): ChatMessage {
-  return { id: crypto.randomUUID(), role: 'user', text, citations: [], traceId: null };
+  return { id: crypto.randomUUID(), role: 'user', text, citations: [], tools: [], traceId: null };
 }
 
 export function useChat(token: string) {
@@ -44,6 +47,7 @@ export function useChat(token: string) {
       const requestSession = currentSession.current;
       setPending(true);
       setFailed(null);
+      const tools: string[] = [];
       try {
         const reply = await sendMessage({
           token,
@@ -51,6 +55,7 @@ export function useChat(token: string) {
           message: text,
           onEvent: (event) => {
             if (requestSession !== currentSession.current) return;
+            if (event.type === 'tool') tools.push(event.name);
             setDraft((current) => nextDraft(current, event));
           },
         });
@@ -62,6 +67,7 @@ export function useChat(token: string) {
             role: 'assistant',
             text: reply.answer,
             citations: reply.citations,
+            tools,
             traceId: reply.traceId,
           },
         ]);
