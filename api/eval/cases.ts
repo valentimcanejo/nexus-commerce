@@ -36,7 +36,7 @@ export const CASES: EvalCase[] = [
     group: 'Cenários do enunciado',
     name: 'status do pedido 12345',
     turns: ['Qual o status do pedido 12345?'],
-    expect: { tools: ['get_order'], lastAnswerMatches: [/atrasad/i] },
+    expect: { tools: ['get_order'], lastAnswerMatches: [/atras/i] },
   },
   {
     group: 'Cenários do enunciado',

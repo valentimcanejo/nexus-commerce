@@ -501,6 +501,15 @@ Ela fica fora do `npm test` e do CI porque custa chamadas pagas e o resultado po
 execuções. Uma rodada leva cerca de 1 minuto. Quando um caso falha, o relatório mostra, turno a
 turno, a mensagem, as tools chamadas e a resposta.
 
+A primeira rodada com o `gpt-4.1-mini` deu 16 de 18 e achou dois problemas de comportamento do
+modelo. No primeiro, diante de "Meu pedido está atrasado. O que posso fazer?", ele pedia o número do
+pedido em vez de buscar a política. No segundo, ao receber "sim" depois de um "s", decidia sozinho
+que a resposta não bastava e nem chamava a tool, porque copiava o exemplo "sim, confirmo" das
+mensagens da própria tool. Os dois foram corrigidos no system prompt, com regras gerais: responder
+pela política quando o cliente descreve uma situação, e sempre passar a resposta do cliente à tool,
+que é quem decide. Depois disso, três de quatro rodadas deram 18 de 18. Na outra, o único caso
+que falhou foi erro da própria checagem ("atraso" não casava com `/atrasad/`), que foi corrigida.
+
 ### Collection do Postman
 
 `postman/nexus-commerce.postman_collection.json` reproduz os cenários do enunciado e os casos

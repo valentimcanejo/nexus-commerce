@@ -75,8 +75,7 @@ async function confirmOrRequest(
     status: 'pending_confirmation',
     orderId,
     expiresAt: pending.expiresAt.toISOString(),
-    instruction:
-      'Nothing was cancelled yet. Ask the customer to confirm explicitly, e.g. "sim, confirmo".',
+    instruction: 'Nothing was cancelled yet. Ask the customer to confirm explicitly, e.g. "sim".',
   });
 }
 
@@ -90,7 +89,7 @@ function toFailure(error: unknown): string {
   if (error instanceof CancellationNotConfirmedError) {
     return toolFailure(
       'confirmation_required',
-      'Nothing was cancelled: the customer did not explicitly confirm. Ask again, e.g. "sim, confirmo".',
+      'Nothing was cancelled: the customer did not explicitly confirm. Ask again, e.g. "sim".',
     );
   }
   if (error instanceof OrderNotFoundError) {
