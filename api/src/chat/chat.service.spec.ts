@@ -100,4 +100,30 @@ describe('ChatService.reply', () => {
     expect(lastSaved).toBeInstanceOf(ToolMessage);
     expect(lastSaved?.text).toContain('cancellation_requested');
   });
+
+  it('runs concurrent turns of the same session one after the other', async () => {
+    const { chat, model } = setup([new AIMessage('Atrasado.'), new AIMessage('Dia 25/11.')]);
+
+    await Promise.all([
+      chat.reply({ customerId: ANA, sessionId: 's1', message: 'Status do 12345?' }),
+      chat.reply({ customerId: ANA, sessionId: 's1', message: 'E a previsão dele?' }),
+    ]);
+
+    expect(model.calls[1]?.slice(1).map((message) => message.text)).toEqual([
+      'Status do 12345?',
+      'Atrasado.',
+      'E a previsão dele?',
+    ]);
+  });
+
+  it('keeps serving a session after one of its turns failed', async () => {
+    const { chat } = setup([providerError(503), new AIMessage('Olá!')]);
+
+    const results = await Promise.allSettled([
+      chat.reply({ customerId: ANA, sessionId: 's1', message: 'Oi' }),
+      chat.reply({ customerId: ANA, sessionId: 's1', message: 'Oi de novo' }),
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
+  });
 });

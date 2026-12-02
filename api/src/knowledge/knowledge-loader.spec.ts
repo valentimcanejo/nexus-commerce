@@ -30,6 +30,14 @@ describe('loadKnowledge', () => {
     expect((await loadKnowledge(dir)).map((chunk) => chunk.source)).toEqual(['a.md']);
   });
 
+  it('loads files whose names are not valid in a URL', async () => {
+    const dir = tempDir({ 'trocas#2026 100%.md': '# Trocas\n## Prazo\nAté 30 dias.' });
+
+    expect((await loadKnowledge(dir)).map((chunk) => chunk.source)).toEqual([
+      'trocas#2026 100%.md',
+    ]);
+  });
+
   it('extracts the text of each PDF page as its own chunk', async () => {
     const dir = tempDir({
       'garantia.pdf': pdfWithPages(['Garantia de 12 meses.', 'Acionamento pela central.']),

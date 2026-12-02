@@ -1,6 +1,6 @@
 import { AIMessage, type BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { GraphRecursionError } from '@langchain/langgraph';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InMemoryCancellationStore } from '../cancellations/cancellation-store.js';
 import { CancellationsService } from '../cancellations/cancellations.service.js';
 import { KnowledgeService } from '../knowledge/knowledge.service.js';
@@ -235,5 +235,31 @@ describe('AgentService.runTurn', () => {
       ok: true,
       data: { id: '12345' },
     });
+  });
+
+  it('keeps the turn result when cleaning up the pending cancellation fails', async () => {
+    const { agent, store } = setup([new AIMessage('Olá!')]);
+    vi.spyOn(store, 'findPending').mockRejectedValue(new Error('store down'));
+
+    const turn = await agent.runTurn({
+      customerId: ANA,
+      sessionId: 's1',
+      message: 'Oi',
+      history: [],
+    });
+
+    expect(turn.answer).toBe('Olá!');
+  });
+
+  it('keeps the model outage as the error when the cleanup also fails', async () => {
+    const { agent, store } = setup([providerError(503)]);
+    vi.spyOn(store, 'findPending').mockRejectedValue(new Error('store down'));
+
+    const error = await agent
+      .runTurn({ customerId: ANA, sessionId: 's1', message: 'Oi', history: [] })
+      .catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(IncompleteTurnError);
+    expect((error as IncompleteTurnError).cause).toBeInstanceOf(LlmUnavailableError);
   });
 });

@@ -100,7 +100,19 @@ export class AgentService {
       const completed = withoutUnansweredToolCalls(messages.slice(input.history.length));
       throw new IncompleteTurnError(completed, { cause: error });
     } finally {
-      await this.cancellationsService.discardUnanswered(context, input.message);
+      await this.discardUnanswered(context, input.message);
+    }
+  }
+
+  // A failure here must not replace the turn's own result (an answer, or a 503 from the model).
+  private async discardUnanswered(context: CancellationContext, message: string) {
+    try {
+      await this.cancellationsService.discardUnanswered(context, message);
+    } catch (error) {
+      this.logger.error('could not discard unanswered cancellation', {
+        sessionId: context.sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 

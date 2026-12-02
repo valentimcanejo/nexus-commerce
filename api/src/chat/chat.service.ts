@@ -21,12 +21,35 @@ export interface ChatReply {
 
 @Injectable()
 export class ChatService {
+  // Turns of one session run one at a time: each needs the history and the pending cancellation
+  // left by the previous one. Kept per process; several instances would need a shared lock.
+  private readonly sessionQueues = new Map<string, Promise<unknown>>();
+
   constructor(
     private readonly agentService: AgentService,
     @Inject(CONVERSATION_STORE) private readonly conversationStore: ConversationStore,
   ) {}
 
-  async reply({ customerId, sessionId, message }: ChatInput): Promise<ChatReply> {
+  reply(input: ChatInput): Promise<ChatReply> {
+    return this.inSessionOrder(input, () => this.runTurn(input));
+  }
+
+  private async inSessionOrder<T>(
+    { customerId, sessionId }: ChatInput,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const key = JSON.stringify([customerId, sessionId]);
+    const previous = this.sessionQueues.get(key) ?? Promise.resolve();
+    const current = previous.catch(() => undefined).then(task);
+    this.sessionQueues.set(key, current);
+    try {
+      return await current;
+    } finally {
+      if (this.sessionQueues.get(key) === current) this.sessionQueues.delete(key);
+    }
+  }
+
+  private async runTurn({ customerId, sessionId, message }: ChatInput): Promise<ChatReply> {
     const history = await this.conversationStore.loadHistory(customerId, sessionId);
     try {
       const turn = await this.agentService.runTurn({ customerId, sessionId, message, history });

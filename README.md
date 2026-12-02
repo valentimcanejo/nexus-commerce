@@ -445,7 +445,7 @@ cd api
 npm test
 ```
 
-São 291 testes (Vitest), todos sem rede e sem chave de API:
+São 296 testes (Vitest), todos sem rede e sem chave de API:
 
 - **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
   autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no
@@ -568,6 +568,15 @@ e2e.
   afirmação falsa do documento (como "reembolso em dobro"). Contra isso, há só o system prompt e o
   aviso de que o conteúdo é dado não confiável. O modo demo, que cita o trecho mais relevante
   literalmente, mostra o texto injetado se a pergunta trouxer essa seção.
+- **Pergunta sobre cancelamento conta como pedido.** A regra "só o cliente abre um cancelamento"
+  procura "cancel" na mensagem, inclusive numa pergunta como "Qual a política de cancelamento?".
+  Se a busca trouxer um texto injetado mandando cancelar um pedido, o modelo consegue abrir a
+  pendência. O cancelamento ainda exige que o cliente responda "sim" à pergunta "Confirma o
+  cancelamento do pedido…?", que aparece na tela. Separar uma dúvida de um pedido feito em forma de
+  pergunta ("Pode cancelar o pedido?") exigiria uma heurística, e por isso a regra ficou como está.
+- **Turnos em ordem só dentro de um processo.** Mensagens simultâneas na mesma sessão são
+  processadas uma de cada vez, mas a fila fica na memória do servidor. Com várias instâncias, seria
+  preciso uma trava compartilhada (no Redis, por exemplo).
 - **Sem rate limit e sem expiração de sessão.** Cada mensagem é uma chamada paga ao LLM, e cada
   `sessionId` novo ocupa memória até o servidor reiniciar. Um cliente autenticado poderia gerar
   custo ou consumo de memória sem limite.

@@ -16,7 +16,7 @@ export interface ChatReply {
 export type ChatErrorKind = 'unavailable' | 'unauthorized' | 'invalid' | 'server' | 'network';
 
 const ERROR_MESSAGES: Record<Exclude<ChatErrorKind, 'unavailable'>, string> = {
-  unauthorized: 'Sua sessão não foi reconhecida. Escolha o cliente de novo.',
+  unauthorized: 'Sua sessão não foi reconhecida. Recarregue a página e tente de novo.',
   invalid: 'Não foi possível enviar essa mensagem. Revise o texto e tente de novo.',
   server: 'Algo deu errado do nosso lado. Tente de novo em instantes.',
   network: 'Não foi possível falar com o servidor. Verifique sua conexão.',
