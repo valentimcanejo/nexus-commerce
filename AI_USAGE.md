@@ -52,6 +52,8 @@ A IA propunha opções com prós e contras, e eu escolhia. Entre as decisões qu
   Notei que um código só, mudando a cada mensagem, confundia.
 - Escolher, entre os diferenciais opcionais, o tracing e a suíte de avaliação, e deixar para
   depois a decisão de guardar os logs fora do terminal.
+- Fazer o streaming só depois de fechar a entrega obrigatória, numa rota nova (`POST /chat/stream`)
+  para não mexer no `POST /chat`, e com a falha no meio do stream virando um evento de erro.
 
 ## Revisões automáticas
 
@@ -122,7 +124,8 @@ própria checagem, não do modelo: a suíte também precisa ser revisada.
 - A suíte de avaliação roda os mesmos cenários e os casos difíceis contra o LLM real, com um
   comando.
 - A IA conferiu cada etapa do front no navegador (pela extensão Claude in Chrome), com o backend em
-  modo demo, inclusive o alerta de erro com o backend desligado.
+  modo demo, inclusive o alerta de erro com o backend desligado. No streaming, com o LLM real, a IA
+  mediu no navegador que o texto aparece aos poucos e não fica preso no proxy do Vite.
 
 ## Conteúdo gerado com IA
 

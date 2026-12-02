@@ -15,8 +15,8 @@ o pedido de outro cliente é tratado como inexistente, o cancelamento exige uma 
 posterior e as citações vêm do resultado da busca, não do texto gerado.
 
 Há também uma interface web de chat (`web/`, React), com seletor de cliente simulado, perguntas
-sugeridas com os cenários do enunciado, fontes citadas em cada resposta e erros com opção de tentar
-de novo.
+sugeridas com os cenários do enunciado, resposta aparecendo enquanto é escrita (streaming), fontes
+citadas em cada resposta e erros com opção de tentar de novo.
 
 Pedidos e políticas são dados sintéticos (`api/data/orders.json` e `api/knowledge/`), fáceis de
 trocar pelos materiais oficiais. As políticas estão em Markdown, menos `cancelamentos.pdf`, que está
@@ -27,7 +27,7 @@ em PDF para exercitar esse formato.
 ```mermaid
 flowchart TD
     client([Cliente HTTP]) -->|"Bearer token + {sessionId, message}"| guard[AuthGuard]
-    guard -->|customerId| chatController[ChatController<br/>POST /chat]
+    guard -->|customerId| chatController[ChatController<br/>POST /chat e /chat/stream]
     chatController --> chatService[ChatService]
     chatService <-->|"histórico por cliente + sessão"| conversationStore[(ConversationStore)]
     chatService --> agentService[AgentService]
@@ -61,6 +61,9 @@ Fluxo de um turno:
    gerado. O turno é salvo no histórico; se falhar no meio, ficam salvos só os resultados de tools
    já executadas.
 
+Em `POST /chat/stream`, o turno é o mesmo. A diferença é que o grafo avisa, durante o turno, cada
+tool chamada e cada pedaço de texto gerado pelo LLM, e a rota repassa isso como Server-Sent Events.
+
 As mesmas regras de pedidos e cancelamento são expostas em rotas REST (`GET /orders/:id`,
 `POST /orders/:id/cancellation-request`), usando os mesmos serviços que as tools.
 
@@ -69,7 +72,7 @@ Estrutura de `api/src`:
 | Pasta            | Responsabilidade                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------ |
 | `auth/`          | Guard Bearer, tokens dos clientes simulados, decorators `@Public()` e `@CurrentCustomer()` |
-| `chat/`          | `POST /chat`: validação do corpo, histórico, tratamento de erros                           |
+| `chat/`          | `POST /chat` e `/chat/stream`: validação do corpo, histórico, tratamento de erros          |
 | `agent/`         | Grafo, system prompt e as três tools                                                       |
 | `llm/`           | Criação do modelo (OpenAI ou roteirizado) e erro de indisponibilidade                      |
 | `orders/`        | API de pedidos simulada, autorização por cliente, rota REST                                |
@@ -82,18 +85,18 @@ Estrutura de `api/src`:
 O estado (histórico, pendências, cancelamentos) fica em memória, atrás de interfaces que permitem
 trocar por um armazenamento externo sem mexer nos serviços.
 
-O front (`web/`) é uma página única em React + Vite que só conversa com o `POST /chat`. Em
+O front (`web/`) é uma página única em React + Vite que só conversa com o `POST /chat/stream`. Em
 desenvolvimento, o Vite repassa `/api/*` para o backend na porta 3000, então o navegador vê uma
 origem só e o backend não precisa de CORS.
 
 Estrutura de `web/src`:
 
-| Pasta             | Responsabilidade                                                                    |
-| ----------------- | ----------------------------------------------------------------------------------- |
-| `lib/`            | Cliente da API (`sendMessage`, erros tipados) e os clientes simulados               |
-| `hooks/`          | `useChat`: mensagens, sessão, envio, tentar de novo e nova conversa                 |
-| `components/chat` | Tela do chat: mensagens em Markdown, fontes citadas, campo de texto, alerta de erro |
-| `components/ui`   | Componentes do shadcn/ui, gerados pelo CLI                                          |
+| Pasta             | Responsabilidade                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `lib/`            | Cliente da API (`sendMessage` lendo o stream, erros tipados) e os clientes simulados |
+| `hooks/`          | `useChat`: mensagens, resposta parcial, sessão, tentar de novo e nova conversa       |
+| `components/chat` | Tela do chat: mensagens em Markdown, fontes citadas, campo de texto, alerta de erro  |
+| `components/ui`   | Componentes do shadcn/ui, gerados pelo CLI                                           |
 
 ## Decisões
 
@@ -170,6 +173,29 @@ Estrutura de `web/src`:
   estourar, o cliente recebe uma resposta fixa pedindo para reformular, em vez de um erro.
 - **System prompt em inglês, respostas em português.** Os modelos seguem instruções em inglês com
   mais consistência. O prompt é fixo e vem primeiro, o que favorece o cache de prompt do provedor.
+
+### Streaming
+
+- **Rota nova, `POST /chat/stream`.** Mesmo corpo, mesmo token e mesma sessão do `POST /chat`, que
+  continua igual (testes, collection e suíte de avaliação usam o JSON). As duas rotas dividem o
+  histórico: uma conversa pode começar numa e continuar na outra.
+- **SSE lido com `fetch`, não com `EventSource`.** O `EventSource` do navegador só faz `GET` e não
+  manda o header `Authorization`. Com `fetch`, a identidade continua vindo só do token.
+- **Quatro eventos.** `tool` (nome da tool, nunca os argumentos nem o resultado), `token` (pedaço de
+  texto), `done` (o mesmo corpo do `POST /chat`, com as citações) e `error`.
+- **Texto antes de uma tool não é a resposta.** Às vezes o modelo escreve algo ("Vou consultar…") e
+  depois pede uma tool. O front zera o rascunho a cada evento `tool`. O texto final é sempre o do
+  `done`.
+- **Erro depois que o stream abriu vira evento.** Corpo inválido e token ausente continuam como
+  `400` e `401` normais. Depois que os headers saem, o status já é `200`, então uma falha do LLM
+  vira `event: error` com `{ statusCode, message }`, no mesmo formato do erro HTTP. O front usa o
+  mesmo mapeamento de erros das duas formas.
+- **Cliente que desconecta não interrompe o turno.** Uma tool pode já ter agido (um cancelamento
+  registrado), então o turno termina e é salvo no histórico. Só param as escritas na conexão.
+- **Métricas iguais.** As partes do stream são remontadas numa mensagem inteira, com tool calls e
+  contagem de tokens, então o histórico e os logs não mudam.
+- **Acessibilidade.** A área da conversa fica com `aria-busy` enquanto a resposta é escrita, para o
+  leitor de tela anunciar a resposta inteira, e não cada pedaço.
 
 ### Logs
 
@@ -360,6 +386,43 @@ Se o LLM estiver indisponível, a API responde `503` com uma mensagem fixa, sem 
 }
 ```
 
+### Chat em streaming
+
+`POST /chat/stream` recebe o mesmo corpo e responde com Server-Sent Events (`-N` mostra os eventos à
+medida que chegam):
+
+```bash
+curl -N -X POST localhost:3000/chat/stream \
+  -H "Authorization: Bearer tok_ana" \
+  -H "Content-Type: application/json" \
+  -d '{"sessionId":"s2","message":"Qual o status do pedido 12345?"}'
+```
+
+Saída real com `gpt-4.1-mini`, encurtada:
+
+```text
+event: tool
+data: {"name":"get_order"}
+
+event: token
+data: {"text":"O"}
+
+event: token
+data: {"text":" pedido"}
+
+…
+
+event: done
+data: {"sessionId":"s2","answer":"O pedido 12345 está com entrega atrasada. …","citations":[]}
+```
+
+Se o LLM cair no meio, o último evento é `error`, com a mesma mensagem do `503`:
+
+```text
+event: error
+data: {"statusCode":503,"message":"O assistente está temporariamente indisponível. Tente novamente em alguns instantes."}
+```
+
 ### Rotas REST
 
 Servem para testar as regras sem depender do LLM.
@@ -445,7 +508,7 @@ cd api
 npm test
 ```
 
-São 296 testes (Vitest), todos sem rede e sem chave de API:
+São 306 testes (Vitest), todos sem rede e sem chave de API:
 
 - **Unitários** (`src/**/*.spec.ts`, ao lado do código): regras de cada peça isolada, como
   autorização de pedido, chunking, BM25, confirmação, expiração da pendência, tratamento de erro no
@@ -453,16 +516,18 @@ São 296 testes (Vitest), todos sem rede e sem chave de API:
 - **Ponta a ponta** (`test/*.e2e.spec.ts`, Supertest): sobem a aplicação Nest inteira e fazem
   requisições HTTP reais, trocando só o LLM por um modelo roteirizado, que devolve tool calls e
   respostas predefinidas. `test/scenarios.e2e.spec.ts` cobre os cinco cenários do enunciado e os seis
-  casos avaliados.
+  casos avaliados. `test/chat-stream.e2e.spec.ts` cobre o streaming: ordem dos eventos,
+  texto que soma a resposta final, histórico dividido com o `POST /chat` e erros como evento.
 
 O modelo roteirizado faz os testes validarem as garantias do backend, que não dependem do que o
 modelo decide: quem é o cliente, o que a tool devolve, quando o cancelamento é registrado. No caso
 de injeção de prompt, o roteiro _obedece_ o documento malicioso e tenta cancelar e ler pedido
 alheio. O teste passa porque o backend bloqueia.
 
-No front (`cd web && npm test`), são 36 testes com Vitest e Testing Library, com o `fetch` ou o
-cliente da API mockados: o mapeamento de cada status HTTP para um erro, o hook do chat (sessão,
-tentar de novo, resposta atrasada descartada) e a tela (sugestões, troca de cliente, fontes, alerta
+No front (`cd web && npm test`), são 46 testes com Vitest e Testing Library, com o `fetch` ou o
+cliente da API mockados: o mapeamento de cada status HTTP para um erro, a leitura do stream
+(eventos e acentos partidos entre pacotes, erro no meio, conexão que cai), o hook do chat (sessão,
+resposta parcial, tentar de novo, resposta atrasada descartada) e a tela (sugestões, troca de cliente, fontes, alerta
 de erro, Markdown sem HTML).
 
 O CI (`.github/workflows/ci.yml`) roda formatação, lint, typecheck, testes e build no Node 22 e 24,
@@ -519,7 +584,8 @@ modelo: status, `X-Trace-Id`, citações, ausência de dados do pedido de outro 
 efeito no backend. Para saber se um cancelamento foi registrado, a collection chama a fase 1 da rota
 REST: `202` quer dizer que o pedido ainda é cancelável, e `409` que o cancelamento já foi
 registrado. A pasta 7 cancela o pedido 12347 de verdade; para rodar de novo, reinicie o servidor. A
-pasta 8 só vale com `ORDERS_API_DOWN=true`.
+pasta 8 confere o streaming: a tool avisada antes da resposta, o texto chegando em pedaços que
+somam a resposta final e as citações no `done`. A pasta 9 só vale com `ORDERS_API_DOWN=true`.
 
 ### Teste com o LLM real
 
@@ -582,7 +648,11 @@ e2e.
   custo ou consumo de memória sem limite.
 - **Front só para desenvolvimento.** O proxy `/api` existe só no `npm run dev`. Para publicar o
   build, um servidor web precisa servir o `dist/` e repassar `/api` para o backend, o que não foi
-  configurado. Também não há streaming: a resposta aparece inteira quando o turno termina.
+  configurado.
+- **Streaming sem retomada.** Se a conexão cair no meio da resposta, o texto parcial é descartado e
+  o front oferece "Tentar de novo". Não há como retomar o mesmo stream, e o turno, que continua no
+  servidor, já pode estar salvo no histórico. O LLM também é cobrado pela resposta inteira mesmo que
+  o cliente saia.
 - **Login simulado também no front.** O seletor de cliente troca entre os dois tokens fixos, que
   ficam no código do front. Num sistema real, o token viria de um login.
 - **Tracing só nos logs.** Latência e tokens ficam nas linhas de log, que saem só no stdout, e

@@ -71,11 +71,13 @@ declaração de uso de IA.
 - Estado (histórico, pendências, cancelamentos) em memória atrás de interfaces;
   Redis opcional depois via `STORE=redis` + docker-compose
 - Erro de tool volta ao modelo como `{ ok: false, error }`; falha do LLM vira HTTP 503
-- Rotas: `POST /chat`, `GET /orders/:id`, `POST /orders/:id/cancellation-request`, `GET /health`
+- Rotas: `POST /chat`, `POST /chat/stream` (SSE: eventos `tool`, `token`, `done`, `error`),
+  `GET /orders/:id`, `POST /orders/:id/cancellation-request`, `GET /health`
 - Logs: JSON no stdout com o `ConsoleLogger` do Nest e `X-Trace-Id` por requisição
-- Frontend: React + Vite + Tailwind v4 + shadcn/ui, só fala com `POST /chat`; proxy `/api` do Vite
+- Frontend: React + Vite + Tailwind v4 + shadcn/ui, só fala com `POST /chat/stream`
+  (lido com `fetch`); proxy `/api` do Vite
   em desenvolvimento; estado no hook `useChat`; Vitest + Testing Library
-- Fases posteriores (não fazer agora): Redis, deploy, script de avaliação, streaming SSE
+- Fases posteriores (não fazer agora): Redis, deploy
 
 ## Regras de trabalho (siga sempre)
 

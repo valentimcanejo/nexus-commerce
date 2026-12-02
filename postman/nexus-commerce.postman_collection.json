@@ -1426,7 +1426,95 @@
       ]
     },
     {
-      "name": "8. API de pedidos indisponível",
+      "name": "8. Streaming (SSE)",
+      "description": "POST /chat/stream: o mesmo chat, respondido como Server-Sent Events (eventos tool, token, done e error). O Postman mostra os eventos à medida que chegam.",
+      "item": [
+        {
+          "name": "Política de devolução em streaming",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('sessionStream', 'sessionStream-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const events = pm.response.text().split('\\n\\n').filter((block) => block.trim()).map((block) => {",
+                  "  const lines = Object.fromEntries(block.split('\\n').map((line) => [line.slice(0, line.indexOf(': ')), line.slice(line.indexOf(': ') + 2)]));",
+                  "  return { event: lines.event, data: JSON.parse(lines.data) };",
+                  "});",
+                  "const done = events.find((e) => e.event === 'done');",
+                  "pm.test('200 como text/event-stream', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream');",
+                  "});",
+                  "pm.test('avisa a tool antes da resposta', () => {",
+                  "  pm.expect(events[0]).to.eql({ event: 'tool', data: { name: 'search_knowledge' } });",
+                  "});",
+                  "pm.test('a resposta chega em pedaços que somam o texto final', () => {",
+                  "  const lastTool = events.map((e) => e.event).lastIndexOf('tool');",
+                  "  const tokens = events.slice(lastTool + 1).filter((e) => e.event === 'token');",
+                  "  pm.expect(tokens.length).to.be.above(1);",
+                  "  pm.expect(tokens.map((e) => e.data.text).join('')).to.eql(done.data.answer);",
+                  "});",
+                  "pm.test('termina com done e cita devolucoes.md', () => {",
+                  "  pm.expect(events.at(-1).event).to.eql('done');",
+                  "  pm.expect(done.data.citations.map((c) => c.source)).to.include('devolucoes.md');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAna}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionStream}}\",\n  \"message\": \"Qual é a política de devolução de eletrônicos?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/chat/stream",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat",
+                "stream"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. API de pedidos indisponível",
       "description": "Só faz sentido com o servidor iniciado com ORDERS_API_DOWN=true. Com a API no ar, os testes desta pasta são pulados.",
       "item": [
         {
