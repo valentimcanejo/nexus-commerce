@@ -1,0 +1,22 @@
+[32m✔[0m [33mConsole Ninja[0m extension is connected to [33mNest.js[0m, see [36mhttps://tinyurl.com/2vt8jxzw[0m
+{"level":"log","pid":17320,"timestamp":1796218618895,"message":"Starting Nest application...","context":"NestFactory"}
+{"level":"log","pid":17320,"timestamp":1796218618907,"message":"ConfigLoadedModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218618907,"message":"ConfigHostModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218618909,"message":"AppModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218618909,"message":"ConfigModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218618910,"message":"LlmModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218618910,"message":"OrdersModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218618910,"message":"CancellationsModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218619009,"message":"KnowledgeModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218619009,"message":"AgentModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218619009,"message":"ChatModule dependencies initialized","context":"InstanceLoader"}
+{"level":"log","pid":17320,"timestamp":1796218619018,"message":"HealthController {/health}:","context":"RoutesResolver"}
+{"level":"log","pid":17320,"timestamp":1796218619020,"message":"Mapped {/health, GET} route","context":"RouterExplorer"}
+{"level":"log","pid":17320,"timestamp":1796218619020,"message":"OrdersController {/orders}:","context":"RoutesResolver"}
+{"level":"log","pid":17320,"timestamp":1796218619020,"message":"Mapped {/orders/:id, GET} route","context":"RouterExplorer"}
+{"level":"log","pid":17320,"timestamp":1796218619020,"message":"CancellationsController {/orders}:","context":"RoutesResolver"}
+{"level":"log","pid":17320,"timestamp":1796218619021,"message":"Mapped {/orders/:id/cancellation-request, POST} route","context":"RouterExplorer"}
+{"level":"log","pid":17320,"timestamp":1796218619021,"message":"ChatController {/chat}:","context":"RoutesResolver"}
+{"level":"log","pid":17320,"timestamp":1796218619021,"message":"Mapped {/chat, POST} route","context":"RouterExplorer"}
+{"level":"log","pid":17320,"timestamp":1796218619021,"message":"Mapped {/chat/stream, POST} route","context":"RouterExplorer"}
+{"level":"log","pid":17320,"timestamp":1796218619022,"message":"Nest application successfully started","context":"NestApplication"}

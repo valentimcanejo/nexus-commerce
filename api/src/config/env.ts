@@ -11,6 +11,11 @@ export const envSchema = z
       .optional()
       .transform((value) => value || undefined),
     OPENAI_MODEL: z.string().min(1).default('gpt-4.1-mini'),
+    STORE: z.enum(['memory', 'redis']).default('memory'),
+    REDIS_URL: z
+      .union([z.literal(''), z.url({ protocol: /^rediss?$/ })])
+      .optional()
+      .transform((value) => value || undefined),
   })
   .superRefine((env, ctx) => {
     if (env.LLM_PROVIDER === 'openai' && !env.OPENAI_API_KEY) {
@@ -18,6 +23,13 @@ export const envSchema = z
         code: 'custom',
         path: ['OPENAI_API_KEY'],
         message: 'OPENAI_API_KEY is required when LLM_PROVIDER=openai',
+      });
+    }
+    if (env.STORE === 'redis' && !env.REDIS_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REDIS_URL'],
+        message: 'REDIS_URL is required when STORE=redis',
       });
     }
     if (env.LLM_PROVIDER === 'fake' && env.NODE_ENV === 'production') {

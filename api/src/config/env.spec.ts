@@ -12,7 +12,29 @@ describe('validateEnv', () => {
       LLM_PROVIDER: 'openai',
       OPENAI_API_KEY: 'sk-test',
       OPENAI_MODEL: 'gpt-4.1-mini',
+      STORE: 'memory',
     });
+  });
+
+  it('accepts STORE=redis with a redis URL', () => {
+    const env = validateEnv({ ...withKey, STORE: 'redis', REDIS_URL: 'redis://localhost:6379' });
+    expect(env.STORE).toBe('redis');
+    expect(env.REDIS_URL).toBe('redis://localhost:6379');
+  });
+
+  it('requires REDIS_URL when STORE=redis', () => {
+    expect(() => validateEnv({ ...withKey, STORE: 'redis' })).toThrow(/REDIS_URL/);
+    expect(() => validateEnv({ ...withKey, STORE: 'redis', REDIS_URL: '' })).toThrow(/REDIS_URL/);
+  });
+
+  it('rejects a REDIS_URL that is not a redis URL', () => {
+    expect(() =>
+      validateEnv({ ...withKey, STORE: 'redis', REDIS_URL: 'http://localhost:6379' }),
+    ).toThrow(/REDIS_URL/);
+  });
+
+  it('rejects an unknown STORE', () => {
+    expect(() => validateEnv({ ...withKey, STORE: 'postgres' })).toThrow(/STORE/);
   });
 
   it('requires OPENAI_API_KEY for the default openai provider', () => {
