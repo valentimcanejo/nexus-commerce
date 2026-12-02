@@ -54,6 +54,11 @@ A IA propunha opções com prós e contras, e eu escolhia. Entre as decisões qu
   depois a decisão de guardar os logs fora do terminal.
 - Fazer o streaming só depois de fechar a entrega obrigatória, numa rota nova (`POST /chat/stream`)
   para não mexer no `POST /chat`, e com a falha no meio do stream virando um evento de erro.
+- Pausar a persistência no Redis. Comecei a implementar, mas não consegui validar contra um Redis
+  real na minha máquina, e um store de Redis não acrescentava ao que o desafio avalia. O trabalho
+  ficou na branch `feat/redis`, e a `main` não tem código que não foi testado.
+- Enxugar o README. Ele tinha passado de 650 linhas e a instalação ficava depois das decisões. O
+  README ficou com o essencial, e o detalhe das decisões, dos exemplos e dos testes foi para `docs/`.
 
 ## Revisões automáticas
 
@@ -135,4 +140,4 @@ Além do código, a IA redigiu com a minha revisão:
 - as políticas em `api/knowledge/`, incluindo a seção com injeção de prompt, que é proposital;
 - o system prompt;
 - o front (`web/`) e os casos da suíte de avaliação;
-- o README e esta declaração.
+- o README, os documentos em `docs/` e esta declaração.
